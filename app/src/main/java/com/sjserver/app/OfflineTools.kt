@@ -274,12 +274,16 @@ object OfflineTools {
             .show()
     }
 
-    fun showNetworkDiagnostics(context: Context, storage: ServerStorage, sfx: SpideySoundEngine, onFoundAdd: (String) -> Unit) {
+    fun showNetworkDiagnostics(context: Context, storage: ServerStorage, sfx: SpideySoundEngine, onOpenDiscovery: () -> Unit) {
         sfx.playSpiderSense()
         val myIp = LanScanner.getLocalWifiIp(context)
-        val port = storage.autoScanPort
         val tv = TextView(context).apply {
-            text = "Phone Wi-Fi IP : $myIp\nTarget Scan Port : $port\nAuto-IP Recovery : ${if (storage.autoFindIpOnFail) "ON" else "OFF"}\n\nTap 'Scan Subnet Now' to search all PCs on this Wi-Fi."
+            text =
+                "Phone Wi-Fi IP : $myIp\n" +
+                "Multi-Port List : ${storage.multiScanPorts}\n" +
+                "Remote Starter Port : ${storage.remoteStarterPort}\n" +
+                "Auto-IP Recovery : ${if (storage.autoFindIpOnFail) "ON" else "OFF"}\n\n" +
+                "Tap 'Open Multi-Port Scanner' to find all active servers on this Wi-Fi."
             setTextColor(Color.WHITE)
             setPadding(44, 28, 44, 20)
             textSize = 13.5f
@@ -287,21 +291,7 @@ object OfflineTools {
         AlertDialog.Builder(context)
             .setTitle("Wi-Fi & LAN Diagnostics")
             .setView(tv)
-            .setPositiveButton("Scan Subnet Now") { _, _ ->
-                sfx.playWebShoot()
-                Toast.makeText(context, "Scanning Wi-Fi for port $port...", Toast.LENGTH_SHORT).show()
-                LanScanner.scanSubnetForPort(context, port) { found ->
-                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        if (found.isEmpty()) {
-                            sfx.playError()
-                            Toast.makeText(context, "Port $port par koi active PC nahi mila.", Toast.LENGTH_LONG).show()
-                        } else {
-                            sfx.playConnected()
-                            onFoundAdd(found.first())
-                        }
-                    }
-                }
-            }
+            .setPositiveButton("Open Multi-Port Scanner") { _, _ -> onOpenDiscovery() }
             .setNegativeButton("Close", null)
             .show()
     }
@@ -341,23 +331,23 @@ object OfflineTools {
             setLineSpacing(6f, 1.0f)
             text =
                 "APP FEATURES OVERVIEW:\n\n" +
-                "1. Multi-Server Side Menu Bar\n" +
-                "   Add, Edit, Delete, Switch, aur kisi bhi server ko Default set karne ka full control.\n\n" +
-                "2. Smart Auto-IP Wi-Fi Scanner\n" +
-                "   Agar Wi-Fi par PC ka IP change ho jaye, toh app automatically same Wi-Fi par port scan karke naye IP se connect ho jata hai.\n\n" +
-                "3. Live Server Ping Monitor\n" +
-                "   Har server ka real-time Online/Offline status aur response speed (ms) check karein.\n\n" +
-                "4. Spider-Man Theme Animations & SFX\n" +
-                "   Custom Spider-Man Splash Screen, Web-Shoot, Spider-Sense, Web-Zip aur Connected sound effects (ON/OFF toggle ke saath).\n\n" +
-                "5. Native Camera & Direct PDF Share\n" +
-                "   Bina page reload hue native camera upload aur Ledger PDFs ka 1-tap WhatsApp share.\n\n" +
+                "1. Multi-Port Wi-Fi Server Discovery\n" +
+                "   Same Wi-Fi par sabhi active servers (7620, 8899, 8080, 8000, 5000, 3000, 80 ya koi bhi custom ports) scan karke live list me dekhein aur 1-tap connect karein.\n\n" +
+                "2. Remote Start PC Server (.ps1)\n" +
+                "   Agar PC par SJ Server.ps1 band hai, toh seedha mobile app se same Wi-Fi par start, restart ya stop karein.\n\n" +
+                "3. Multi-Server Side Menu Bar\n" +
+                "   Unlimited servers add karein, live ping dekhein, aur kisi bhi server (Default samet) ko edit, switch ya delete karein.\n\n" +
+                "4. Auto-IP Recovery\n" +
+                "   PC ka Wi-Fi IP change hone par app automatically naya IP scan karke reconnect kar leta hai.\n\n" +
+                "5. Spider-Man Theme Animations & Sound FX\n" +
+                "   Animated Spider-Man Splash Screen, Web-Shoot, Spider-Sense, Web-Zip aur Connected sound effects (ON/OFF toggle ke saath).\n\n" +
                 "6. Offline Toolkit (Bina Server Ke Bhi Chale)\n" +
                 "   • GST & Bill Discount Calculator (+GST / -GST)\n" +
                 "   • Offline Quick Notes & Party Checklist\n" +
-                "   • Offline Saved PDFs & Downloads Manager\n" +
+                "   • Offline Saved PDFs & Downloads Viewer\n" +
                 "   • Wi-Fi IP & Port Diagnostics\n\n" +
-                "7. Security & Code-Level Customization\n" +
-                "   Optional Settings PIN Lock, Biometric Lock, Keep Screen On, aur AppConfig.kt se full code customization."
+                "7. Native Camera & 1-Tap PDF WhatsApp Share\n" +
+                "   Bina reload hue camera upload aur Ledger PDFs ka direct share."
         }
 
         box.addView(logo)

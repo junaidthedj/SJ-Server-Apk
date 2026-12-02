@@ -14,10 +14,10 @@ data class ServerEntry(
 )
 
 class ServerStorage(context: Context) {
-    private val prefs = context.getSharedPreferences("sj_server_store_v2", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("sj_server_store_v3", Context.MODE_PRIVATE)
 
     init {
-        if (!prefs.contains("initialized_v2")) {
+        if (!prefs.contains("initialized_v3")) {
             val initial = mutableListOf<ServerEntry>()
             val seen = mutableSetOf<String>()
 
@@ -35,7 +35,7 @@ class ServerStorage(context: Context) {
             }
             saveAll(initial)
             setDefaultServerId(defId)
-            prefs.edit().putBoolean("initialized_v2", true).apply()
+            prefs.edit().putBoolean("initialized_v3", true).apply()
         }
     }
 
@@ -46,6 +46,18 @@ class ServerStorage(context: Context) {
     var autoScanPort: Int
         get() = prefs.getInt("auto_scan_port", AppConfig.AUTO_SCAN_PORT)
         set(v) = prefs.edit().putInt("auto_scan_port", v).apply()
+
+    var multiScanPorts: String
+        get() = prefs.getString("multi_scan_ports", AppConfig.DEFAULT_SCAN_PORTS) ?: AppConfig.DEFAULT_SCAN_PORTS
+        set(v) = prefs.edit().putString("multi_scan_ports", v).apply()
+
+    var remoteStarterPort: Int
+        get() = prefs.getInt("remote_starter_port", AppConfig.REMOTE_STARTER_PORT)
+        set(v) = prefs.edit().putInt("remote_starter_port", v).apply()
+
+    var remoteStarterPin: String
+        get() = prefs.getString("remote_starter_pin", AppConfig.REMOTE_STARTER_PIN) ?: AppConfig.REMOTE_STARTER_PIN
+        set(v) = prefs.edit().putString("remote_starter_pin", v).apply()
 
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keep_screen_on", AppConfig.KEEP_SCREEN_ON_DEFAULT)
@@ -129,7 +141,6 @@ class ServerStorage(context: Context) {
         return entry
     }
 
-    // Allows deleting ANY server, including the Default Server!
     fun delete(id: String): Boolean {
         val list = getAll()
         val removed = list.removeAll { it.id == id }
@@ -152,11 +163,30 @@ class ServerStorage(context: Context) {
             return u.trimEnd('/')
         }
 
+        fun extractHost(urlStr: String): String {
+            return try {
+                urlStr.replace("http://", "", true)
+                    .replace("https://", "", true)
+                    .substringBefore("/")
+                    .substringBefore(":")
+            } catch (_: Exception) { "" }
+        }
+
         fun extractPort(urlStr: String, fallback: Int): Int {
             return try {
                 val cleaned = urlStr.replace("http://", "", true).replace("https://", "", true).substringBefore("/")
                 if (cleaned.contains(":")) cleaned.substringAfter(":").toIntOrNull() ?: fallback else fallback
             } catch (_: Exception) { fallback }
+        }
+
+        fun parsePortList(csv: String): List<Int> {
+            val res = mutableListOf<Int>()
+            for (part in csv.split(",", " ", ";")) {
+                val p = part.trim().toIntOrNull()
+                if (p != null && p in 1..65535 && !res.contains(p)) res.add(p)
+            }
+            if (res.isEmpty()) res.add(AppConfig.AUTO_SCAN_PORT)
+            return res
         }
     }
 }

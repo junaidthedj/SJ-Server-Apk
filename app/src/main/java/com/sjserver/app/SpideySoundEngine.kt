@@ -10,7 +10,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 class SpideySoundEngine(context: Context) {
-    private val prefs = context.getSharedPreferences("sj_app_prefs_v2", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("sj_app_prefs_v3", Context.MODE_PRIVATE)
     private val sampleRate = 22050
 
     var isEnabled: Boolean
@@ -26,14 +26,12 @@ class SpideySoundEngine(context: Context) {
             var phase = 0.0
             for (i in 0 until n) {
                 val t = i.toDouble() / sampleRate
-                // Mechanical click + pressurized air whoosh + silk snap
                 val env = if (t < 0.02) t / 0.02 else exp(-(t - 0.02) * 16.0)
                 val freq = 320.0 + 900.0 * exp(-t * 14.0)
                 phase += 2.0 * PI * freq / sampleRate
                 val tone = sin(phase) * 0.45
                 val noise = (Random.nextDouble() * 2.0 - 1.0) * 0.55 * exp(-t * 12.0)
-                val sample = ((tone + noise) * env * 22000.0).toInt().coerceIn(-32767, 32767)
-                pcm[i] = sample.toShort()
+                pcm[i] = ((tone + noise) * env * 22000.0).toInt().coerceIn(-32767, 32767).toShort()
             }
             pcm
         }
@@ -92,8 +90,7 @@ class SpideySoundEngine(context: Context) {
                     if (pos >= total) break
                     val t = i.toDouble() / sampleRate
                     val env = exp(-t * 10.0)
-                    val s = sin(2.0 * PI * f * t) * env
-                    pcm[pos] = (s * 17000.0).toInt().coerceIn(-32767, 32767).toShort()
+                    pcm[pos] = (sin(2.0 * PI * f * t) * env * 17000.0).toInt().coerceIn(-32767, 32767).toShort()
                 }
             }
             pcm
@@ -110,8 +107,7 @@ class SpideySoundEngine(context: Context) {
                 val t = i.toDouble() / sampleRate
                 val env = exp(-t * 9.0)
                 val f = 190.0 - 60.0 * (t / dur)
-                val s = sin(2.0 * PI * f * t) * env
-                pcm[i] = (s * 20000.0).toInt().coerceIn(-32767, 32767).toShort()
+                pcm[i] = (sin(2.0 * PI * f * t) * env * 20000.0).toInt().coerceIn(-32767, 32767).toShort()
             }
             pcm
         }
@@ -121,7 +117,6 @@ class SpideySoundEngine(context: Context) {
         Thread {
             try {
                 val pcm = builder()
-                val bufSize = pcm.size * 2
                 val track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
@@ -136,7 +131,7 @@ class SpideySoundEngine(context: Context) {
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .build()
                     )
-                    .setBufferSizeInBytes(bufSize)
+                    .setBufferSizeInBytes(pcm.size * 2)
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .build()
                 track.write(pcm, 0, pcm.size)
