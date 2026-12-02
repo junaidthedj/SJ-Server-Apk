@@ -49,6 +49,7 @@ object CollectionManager {
             sales.add(NamedRow("Computer Sale", 0L))
             sales.add(NamedRow("BB Sale", 0L))
             sales.add(NamedRow("BB Sale 2", 0L))
+            sales.add(NamedRow("Jama", 0L))
 
             deductions.clear()
             deductions.add(NamedRow("Kharcha", 0L))
@@ -92,69 +93,66 @@ object CollectionManager {
             loadDefaults()
         }
 
-        val scroll = ScrollView(context)
+        val scroll = ScrollView(context).apply {
+            setBackgroundResource(R.drawable.bg_glass_card)
+        }
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(30, 22, 30, 24)
-            setBackgroundColor(Color.parseColor("#0B1120"))
+            setPadding(30, 26, 30, 26)
         }
 
         val tvHeader = TextView(context).apply {
-            text = "Collection   •   Date: $headerDate" + (if (editingId != null) " (Editing)" else "")
+            text = "Collection   •   Date: $headerDate" + (if (editingId != null) " (Edit)" else "")
             setTextColor(Color.parseColor("#38BDF8"))
-            textSize = 15f
+            textSize = 19f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setPadding(4, 4, 4, 14)
+            setPadding(4, 4, 4, 16)
         }
 
         val salesBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val tvSaleTotal = TextView(context).apply {
             setTextColor(Color.WHITE)
-            textSize = 15f
+            textSize = 18.5f
             setTypeface(null, android.graphics.Typeface.BOLD)
             gravity = Gravity.END
-            setPadding(8, 10, 8, 10)
+            setPadding(10, 14, 10, 12)
         }
 
         val deductBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val tvNetTotal = TextView(context).apply {
             setTextColor(Color.parseColor("#FACC15"))
-            textSize = 16f
+            textSize = 19.5f
             setTypeface(null, android.graphics.Typeface.BOLD)
             gravity = Gravity.END
-            setPadding(8, 10, 8, 12)
+            setPadding(10, 14, 10, 14)
         }
 
         val cashBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val tvCashTotal = TextView(context).apply {
             setTextColor(Color.WHITE)
-            textSize = 15.5f
+            textSize = 19f
             setTypeface(null, android.graphics.Typeface.BOLD)
             gravity = Gravity.END
-            setPadding(8, 10, 8, 10)
+            setPadding(10, 14, 10, 12)
         }
 
         val tvResultBanner = TextView(context).apply {
-            textSize = 17f
+            textSize = 21f
             setTypeface(null, android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(16, 20, 16, 20)
+            setPadding(18, 22, 18, 22)
             setBackgroundResource(R.drawable.bg_server_card)
         }
 
         fun recalcTotals() {
-            var sTot = 0L
-            sales.forEach { sTot += it.amount }
-            var dTot = 0L
-            deductions.forEach { dTot += it.amount }
+            var sTot = 0L; sales.forEach { sTot += it.amount }
+            var dTot = 0L; deductions.forEach { dTot += it.amount }
             val netCol = sTot - dTot
-
-            var cTot = 0L
-            cashRows.forEach { cTot += (it.denom.toLong() * it.count) }
+            var cTot = 0L; cashRows.forEach { cTot += (it.denom.toLong() * it.count) }
 
             tvSaleTotal.text = "Total Sale :  ₹ $sTot/-"
             tvNetTotal.text = "Net Collection :  ₹ $netCol/-"
-            tvCashTotal.text = "Total Cash In Hand :  ₹ $cTot/-"
+            tvCashTotal.text = "Cash In Hand :  ₹ $cTot/-"
 
             val diff = cTot - netCol
             when {
@@ -200,10 +198,10 @@ object CollectionManager {
             return TextView(context).apply {
                 text = label
                 setTextColor(Color.parseColor(textColorHex))
-                textSize = 12f
+                textSize = 14.5f
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 gravity = Gravity.CENTER
-                setPadding(16, 18, 16, 18)
+                setPadding(16, 22, 16, 22)
                 setBackgroundResource(if (primary) R.drawable.bg_btn_primary else R.drawable.bg_btn_outline)
                 setOnClickListener { sfx.playWebShoot(); onClick() }
             }
@@ -215,15 +213,18 @@ object CollectionManager {
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, 6, 0, 6)
+                    setPadding(0, 8, 0, 8)
                 }
                 val etName = EditText(context).apply {
                     setText(rowItem.name)
                     hint = "Title"
                     setTextColor(Color.WHITE)
                     setHintTextColor(Color.parseColor("#94A3B8"))
-                    textSize = 13f
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f)
+                    textSize = 16.5f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setBackgroundResource(R.drawable.bg_glass_input)
+                    setPadding(18, 16, 14, 16)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f).apply { marginEnd = 10 }
                     addTextChangedListener(object : TextWatcher {
                         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -236,8 +237,11 @@ object CollectionManager {
                     inputType = InputType.TYPE_CLASS_NUMBER
                     setTextColor(Color.parseColor("#38BDF8"))
                     setHintTextColor(Color.parseColor("#64748B"))
-                    textSize = 13.5f
+                    textSize = 17.5f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
                     gravity = Gravity.END
+                    setBackgroundResource(R.drawable.bg_glass_input)
+                    setPadding(14, 16, 18, 16)
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     addTextChangedListener(object : TextWatcher {
                         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -255,8 +259,9 @@ object CollectionManager {
                     val tvDel = TextView(context).apply {
                         text = "✕"
                         setTextColor(Color.parseColor("#FCA5A5"))
-                        textSize = 14f
-                        setPadding(16, 8, 8, 8)
+                        textSize = 17f
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                        setPadding(16, 10, 6, 10)
                         setOnClickListener {
                             sfx.playWebZip()
                             list.removeAt(idx)
@@ -276,16 +281,15 @@ object CollectionManager {
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, 5, 0, 5)
+                    setPadding(0, 7, 0, 7)
                 }
                 val tvDenom = TextView(context).apply {
-                    text = "${cr.denom}  ×"
+                    text = "${cr.denom} ×"
                     setTextColor(Color.parseColor("#FACC15"))
-                    textSize = 14f
+                    textSize = 17.5f
                     setTypeface(null, android.graphics.Typeface.BOLD)
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.95f)
                     setOnClickListener {
-                        // Allow editing note denomination if user taps it
                         sfx.playWebShoot()
                         val etD = EditText(context).apply {
                             inputType = InputType.TYPE_CLASS_NUMBER
@@ -297,9 +301,7 @@ object CollectionManager {
                             .setPositiveButton("Update") { _, _ ->
                                 val nv = etD.text.toString().toIntOrNull()
                                 if (nv != null && nv > 0) {
-                                    cr.denom = nv
-                                    renderCashList()
-                                    recalcTotals()
+                                    cr.denom = nv; renderCashList(); recalcTotals()
                                 }
                             }
                             .setNegativeButton("Cancel", null)
@@ -309,9 +311,10 @@ object CollectionManager {
                 val tvRowTot = TextView(context).apply {
                     text = "= ${cr.denom.toLong() * cr.count}/-"
                     setTextColor(Color.WHITE)
-                    textSize = 13.5f
+                    textSize = 17f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
                     gravity = Gravity.END
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.25f)
                 }
                 val etCnt = EditText(context).apply {
                     if (cr.count != 0L) setText(cr.count.toString())
@@ -319,9 +322,12 @@ object CollectionManager {
                     inputType = InputType.TYPE_CLASS_NUMBER
                     setTextColor(Color.parseColor("#4ADE80"))
                     setHintTextColor(Color.parseColor("#64748B"))
-                    textSize = 14f
+                    textSize = 17.5f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
                     gravity = Gravity.CENTER
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f)
+                    setBackgroundResource(R.drawable.bg_glass_input)
+                    setPadding(12, 14, 12, 14)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.85f)
                     addTextChangedListener(object : TextWatcher {
                         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -332,9 +338,7 @@ object CollectionManager {
                         }
                     })
                 }
-                row.addView(tvDenom)
-                row.addView(etCnt)
-                row.addView(tvRowTot)
+                row.addView(tvDenom); row.addView(etCnt); row.addView(tvRowTot)
                 cashBox.addView(row)
             }
         }
@@ -343,11 +347,11 @@ object CollectionManager {
             return LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, 14, 0, 6)
+                setPadding(0, 16, 0, 8)
                 addView(TextView(context).apply {
                     text = title
                     setTextColor(Color.parseColor("#38BDF8"))
-                    textSize = 12f
+                    textSize = 14.5f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 })
@@ -355,10 +359,10 @@ object CollectionManager {
                     addView(TextView(context).apply {
                         text = btnText
                         setTextColor(Color.parseColor("#4ADE80"))
-                        textSize = 12f
+                        textSize = 13.5f
                         setTypeface(null, android.graphics.Typeface.BOLD)
                         setBackgroundResource(R.drawable.bg_btn_outline)
-                        setPadding(20, 10, 20, 10)
+                        setPadding(22, 12, 22, 12)
                         setOnClickListener { sfx.playWebShoot(); onAdd() }
                     })
                 }
@@ -368,7 +372,7 @@ object CollectionManager {
         var mainDialog: AlertDialog? = null
 
         root.addView(tvHeader)
-        root.addView(sectionHeader("SALES (ADDITION)", "+ Add Sale") {
+        root.addView(sectionHeader("SALES & JAMA (ADDITION)", "+ Add Row") {
             sales.add(NamedRow("Sale ${sales.size + 1}", 0L))
             renderNamedList(salesBox, sales, 1)
             recalcTotals()
@@ -389,10 +393,9 @@ object CollectionManager {
         root.addView(tvCashTotal)
         root.addView(tvResultBanner)
 
-        // Bottom Controls Row 1: Save + History
         val row1 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 16 }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 18 }
         }
         val btnSave = makeActionPill(if (editingId != null) "Update Entry" else "Save Today", "#FFFFFF", true) {
             AlertDialog.Builder(context)
@@ -413,16 +416,14 @@ object CollectionManager {
         }.apply { layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 8 } }
         row1.addView(btnSave); row1.addView(btnHist)
 
-        // Bottom Controls Row 2: Share + Reset
         val row2 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 10 }
         }
         val btnShare = makeActionPill("Share Slip", "#38BDF8", false) {
-            val txt = buildShareText()
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, txt)
+                putExtra(Intent.EXTRA_TEXT, buildShareText())
             }
             context.startActivity(Intent.createChooser(intent, "Share Collection Slip"))
         }.apply { layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8 } }
@@ -447,8 +448,11 @@ object CollectionManager {
         }.apply { layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 8 } }
         row2.addView(btnShare); row2.addView(btnReset)
 
-        root.addView(row1)
-        root.addView(row2)
+        val btnClose = makeActionPill("Close", "#E2E8F0", false) {
+            sfx.playWebZip(); mainDialog?.dismiss()
+        }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 12 } }
+
+        root.addView(row1); root.addView(row2); root.addView(btnClose)
         scroll.addView(root)
 
         renderNamedList(salesBox, sales, 1)
@@ -456,10 +460,8 @@ object CollectionManager {
         renderCashList()
         recalcTotals()
 
-        mainDialog = AlertDialog.Builder(context)
-            .setView(scroll)
-            .setNegativeButton("Close") { _, _ -> sfx.playWebZip() }
-            .create()
+        mainDialog = AlertDialog.Builder(context).setView(scroll).create()
+        mainDialog?.window?.setBackgroundDrawableResource(android.R.color.transparent)
         mainDialog?.show()
     }
 
@@ -489,12 +491,8 @@ object CollectionManager {
         }
 
         val obj = JSONObject()
-        obj.put("id", id)
-        obj.put("dateOnly", dateOnly)
-        obj.put("savedAt", fullStamp)
-        obj.put("netCol", netCol)
-        obj.put("cashTot", cTot)
-        obj.put("result", resTxt)
+        obj.put("id", id); obj.put("dateOnly", dateOnly); obj.put("savedAt", fullStamp)
+        obj.put("netCol", netCol); obj.put("cashTot", cTot); obj.put("result", resTxt)
 
         val sa = JSONArray(); sales.forEach { sa.put(JSONObject().put("n", it.name).put("a", it.amount)) }
         val da = JSONArray(); deductions.forEach { da.put(JSONObject().put("n", it.name).put("a", it.amount)) }

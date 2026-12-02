@@ -11,8 +11,8 @@ android {
         applicationId = "com.sjserver.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
-        versionName = "4.0 Pro"
+        versionCode = 5
+        versionName = "5.0 Ultra"
     }
 
     lint {

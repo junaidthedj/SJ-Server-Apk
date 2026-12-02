@@ -58,6 +58,14 @@ class ServerStorage(context: Context) {
         get() = prefs.getBoolean("desktop_mode", false)
         set(v) = prefs.edit().putBoolean("desktop_mode", v).apply()
 
+    var touchAnimEnabled: Boolean
+        get() = prefs.getBoolean("touch_anim_en", AppConfig.TOUCH_ANIM_ENABLED_DEFAULT)
+        set(v) = prefs.edit().putBoolean("touch_anim_en", v).apply()
+
+    var touchAnimStyle: Int
+        get() = prefs.getInt("touch_anim_style", AppConfig.TOUCH_ANIM_STYLE_DEFAULT)
+        set(v) = prefs.edit().putInt("touch_anim_style", v).apply()
+
     var settingsPinEnabled: Boolean
         get() = prefs.getBoolean("settings_pin_en", AppConfig.SETTINGS_PIN_ENABLED_DEFAULT)
         set(v) = prefs.edit().putBoolean("settings_pin_en", v).apply()

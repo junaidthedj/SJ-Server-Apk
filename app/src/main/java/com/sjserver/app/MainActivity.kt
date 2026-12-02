@@ -121,6 +121,29 @@ class MainActivity : AppCompatActivity() {
         cameraPhotoUri = null
     }
 
+    private var paperScanUri: Uri? = null
+
+    private val paperCamLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == RESULT_OK) {
+            paperScanUri?.let { uri ->
+                AiPaperScanner.processCapturedUri(this, storage, sfx, uri)
+            }
+        }
+        paperScanUri = null
+    }
+
+    private val paperGalLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == RESULT_OK) {
+            res.data?.data?.let { uri ->
+                AiPaperScanner.processCapturedUri(this, storage, sfx, uri)
+            }
+        }
+    }
+
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { }
@@ -212,6 +235,8 @@ class MainActivity : AppCompatActivity() {
         topAccentDivider.background = themeMgr.makePrimaryGradient(0f)
         tvTopSub.setTextColor(acc)
 
+        spideyFxOverlay.enabledFx = storage.touchAnimEnabled
+        spideyFxOverlay.animStyle = storage.touchAnimStyle
         spideyFxOverlay.primaryColor = pri
         spideyFxOverlay.accentColor = acc
         spideyIntroView.bgColor = bg
@@ -279,7 +304,7 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.btnToolAi).setOnClickListener {
             haptic(it); drawerLayout.closeDrawers()
-            OfflineTools.showAiAssistant(this, storage, sfx)
+            openAiPaperScanner()
         }
         findViewById<View>(R.id.btnToolCalc).setOnClickListener {
             haptic(it); drawerLayout.closeDrawers()
@@ -378,6 +403,53 @@ class MainActivity : AppCompatActivity() {
                 activeServer?.let { loadServer(it, resetAutoScan = true) }
             }, 2200)
         }
+    }
+
+
+    private fun openAiPaperScanner() {
+        AiPaperScanner.showScannerPage(
+            context = this,
+            storage = storage,
+            sfx = sfx,
+            onLaunchCamera = {
+                try {
+                    val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                    val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                    val photoFile = File.createTempFile("SJ_AI_SCAN_${ts}_", ".jpg", cacheDir)
+                    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", photoFile)
+                    paperScanUri = uri
+                    intent.putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                    intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    paperCamLauncher.launch(intent)
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Camera error: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onLaunchGallery = {
+                val i = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    type = "image/*"
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                }
+                paperGalLauncher.launch(Intent.createChooser(i, "Select Paper Photo"))
+            }
+        )
+    }
+
+    private fun showTouchAnimStylePicker() {
+        sfx.playSpiderSense()
+        AlertDialog.Builder(this)
+            .setTitle("Choose Touch Animation Style (6 Types)")
+            .setSingleChoiceItems(SpideyFxOverlay.STYLE_NAMES, storage.touchAnimStyle) { dlg, which ->
+                storage.touchAnimStyle = which
+                storage.touchAnimEnabled = true
+                spideyFxOverlay.enabledFx = true
+                spideyFxOverlay.animStyle = which
+                sfx.playConnected()
+                Toast.makeText(this, "Animation: ${SpideyFxOverlay.STYLE_NAMES[which]}", Toast.LENGTH_SHORT).show()
+                dlg.dismiss()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun syncSoundIcon() {
@@ -902,11 +974,10 @@ class MainActivity : AppCompatActivity() {
     // APP SETTINGS DIALOG (SOUND, VOICE, AUTO-IP, AI KEY, SECURITY, CACHE)
     // -------------------------------------------------------------------------
     private fun showAppSettingsDialog() {
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply { setBackgroundResource(R.drawable.bg_glass_card) }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(36, 22, 36, 20)
-            setBackgroundColor(Color.parseColor("#0B1120"))
+            setPadding(36, 24, 36, 22)
         }
 
         fun addSwitch(label: String, initial: Boolean, onToggle: (Boolean) -> Unit) {
@@ -925,6 +996,24 @@ class MainActivity : AppCompatActivity() {
             sfx.isEnabled = it; syncSoundIcon()
             if (it) sfx.playSpiderSense()
         }
+        addSwitch("Touch Animations ON / OFF", storage.touchAnimEnabled) {
+            storage.touchAnimEnabled = it
+            spideyFxOverlay.enabledFx = it
+        }
+        box.addView(TextView(this).apply {
+            val curName = SpideyFxOverlay.STYLE_NAMES.getOrElse(storage.touchAnimStyle) { SpideyFxOverlay.STYLE_NAMES[0] }
+            text = "Touch Animation Style: $curName (Tap to Change)"
+            setTextColor(Color.parseColor("#FACC15"))
+            textSize = 13f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(18, 20, 18, 20)
+            setBackgroundResource(R.drawable.bg_btn_outline)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 8; bottomMargin = 8 }
+            setOnClickListener { showTouchAnimStylePicker() }
+        })
         addSwitch("Startup Voice ('SJ App Powered By Juned')", sfx.startupVoiceEnabled) { sfx.startupVoiceEnabled = it }
         addSwitch("Keep Screen Always On", storage.keepScreenOn) {
             storage.keepScreenOn = it
@@ -995,31 +1084,51 @@ class MainActivity : AppCompatActivity() {
 
     private fun showOfflineToolsQuickPicker() {
         val opts = arrayOf(
-            "Collection (Daily Sale & Cash Tally)",
-            "Collection History",
-            "SJ AI Smart Assistant",
-            "GST & Bill Discount Calculator",
-            "Profit & Margin Rate Calculator",
-            "Offline Quick Notes & Checklist",
-            "Offline Saved PDFs & Downloads",
-            "Wi-Fi & All-Ports Scanner (1-65535)",
-            "Remote PC Script Launcher (.bat / .ps1 / .py)",
-            "Backup / Restore App Data (JSON)"
+            "1. Collection (Daily Sale, Jama & Cash Tally)",
+            "2. Collection History (View / Edit / Delete)",
+            "3. AI Paper Math, Total & Question Solver (Camera)",
+            "4. SJ AI Smart Chat Assistant",
+            "5. AI WhatsApp Payment Reminder Writer",
+            "6. AI Hindi / Marathi / English Translator",
+            "7. GST & Bill Discount Calculator (+ / -)",
+            "8. Profit, Markup & Margin Rate Calculator",
+            "9. Cheque Amount to Words (Lakhs / Crores)",
+            "10. EMI & Desi Monthly Byaj Calculator",
+            "11. Bill Due Days & Date Calculator",
+            "12. Textile & Shop Unit Converter",
+            "13. Percentage & Quick Discount Tool",
+            "14. Direct WhatsApp Chat (No Save Needed)",
+            "15. Offline Quick Notes & Checklist",
+            "16. Offline Saved PDFs & Downloads",
+            "17. Wi-Fi & All-Ports Scanner (1 - 65535)",
+            "18. Remote PC Script Launcher (.bat/.ps1/.py)",
+            "19. Touch Animation Styles (6 Types + ON/OFF)",
+            "20. Backup & Restore App Data (JSON)"
         )
         AlertDialog.Builder(this)
-            .setTitle("Offline & Pro Tools")
+            .setTitle("SJ's Server v5.0 Ultra — 20 Pro & AI Tools")
             .setItems(opts) { _, which ->
                 when (which) {
-                    0 -> CollectionManager.showCollectionDialog(this, sfx)
-                    1 -> CollectionManager.showHistoryDialog(this, sfx)
-                    2 -> OfflineTools.showAiAssistant(this, storage, sfx)
-                    3 -> OfflineTools.showGstCalculator(this, sfx)
-                    4 -> OfflineTools.showMarginCalculator(this, sfx)
-                    5 -> OfflineTools.showOfflineNotes(this, sfx)
-                    6 -> OfflineTools.showOfflineDownloads(this, sfx)
-                    7 -> openPortAndWifiScanner()
-                    8 -> openRemoteLauncher()
-                    9 -> OfflineTools.showBackupRestoreDialog(this, sfx) { renderDrawerServers() }
+                    0  -> CollectionManager.showCollectionDialog(this, sfx)
+                    1  -> CollectionManager.showHistoryDialog(this, sfx)
+                    2  -> openAiPaperScanner()
+                    3  -> OfflineTools.showAiAssistant(this, storage, sfx)
+                    4  -> ProToolsSuite.showAiMessageWriter(this, storage, sfx)
+                    5  -> ProToolsSuite.showAiTranslator(this, storage, sfx)
+                    6  -> OfflineTools.showGstCalculator(this, sfx)
+                    7  -> OfflineTools.showMarginCalculator(this, sfx)
+                    8  -> ProToolsSuite.showNumberToWords(this, sfx)
+                    9  -> ProToolsSuite.showEmiAndByajCalculator(this, sfx)
+                    10 -> ProToolsSuite.showDaysCalculator(this, sfx)
+                    11 -> ProToolsSuite.showUnitConverter(this, sfx)
+                    12 -> ProToolsSuite.showPercentageTool(this, sfx)
+                    13 -> ProToolsSuite.showDirectWhatsApp(this, sfx)
+                    14 -> OfflineTools.showOfflineNotes(this, sfx)
+                    15 -> OfflineTools.showOfflineDownloads(this, sfx)
+                    16 -> openPortAndWifiScanner()
+                    17 -> openRemoteLauncher()
+                    18 -> showTouchAnimStylePicker()
+                    19 -> OfflineTools.showBackupRestoreDialog(this, sfx) { renderDrawerServers() }
                 }
             }
             .setNegativeButton("Close", null)
