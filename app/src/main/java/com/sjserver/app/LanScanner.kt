@@ -9,7 +9,16 @@ import java.util.concurrent.TimeUnit
 
 object LanScanner {
 
-    fun pingUrl(urlStr: String, timeoutMs: Int = 1100): Pair<Boolean, Long> {
+    fun getLocalWifiIp(context: Context): String {
+        return try {
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val ipInt = wm.connectionInfo.ipAddress
+            if (ipInt == 0) "Not Connected to Wi-Fi"
+            else "${ipInt and 0xff}.${(ipInt shr 8) and 0xff}.${(ipInt shr 16) and 0xff}.${(ipInt shr 24) and 0xff}"
+        } catch (_: Exception) { "Unavailable" }
+    }
+
+    fun pingUrl(urlStr: String, timeoutMs: Int = 950): Pair<Boolean, Long> {
         return try {
             val cleaned = urlStr.replace("http://", "", true).replace("https://", "", true).substringBefore("/")
             val host = cleaned.substringBefore(":")
@@ -35,18 +44,14 @@ object LanScanner {
                 val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
                 val ipInt = wm.connectionInfo.ipAddress
                 if (ipInt != 0) {
-                    val b1 = ipInt and 0xff
-                    val b2 = (ipInt shr 8) and 0xff
-                    val b3 = (ipInt shr 16) and 0xff
-                    val prefix = "$b1.$b2.$b3."
-
-                    val pool = Executors.newFixedThreadPool(48)
+                    val prefix = "${ipInt and 0xff}.${(ipInt shr 8) and 0xff}.${(ipInt shr 16) and 0xff}."
+                    val pool = Executors.newFixedThreadPool(56)
                     for (last in 1..254) {
                         val ip = prefix + last
                         pool.execute {
                             try {
                                 Socket().use { s ->
-                                    s.connect(InetSocketAddress(ip, port), 260)
+                                    s.connect(InetSocketAddress(ip, port), 240)
                                 }
                                 synchronized(found) {
                                     found.add("http://$ip:$port")

@@ -1,4 +1,4 @@
-name: Build SJ Server APK
+name: Build SJ Server Release APK
 
 on:
   push:
@@ -18,16 +18,22 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Generate Release Signing Keystore
+        run: |
+          if [ ! -f app/sj_release.jks ]; then
+            keytool -genkeypair -v -keystore app/sj_release.jks -storetype PKCS12               -keyalg RSA -keysize 2048 -validity 10000               -alias sjserver -storepass sjserver7620 -keypass sjserver7620               -dname "CN=Junaid, OU=SJ Server, O=SJ Server, L=Latur, ST=Maharashtra, C=IN"
+          fi
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug
+      - name: Build Signed Release APK
+        run: gradle assembleRelease
 
-      - name: Upload SJ Server APK
+      - name: Upload SJ Server Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: SJ-Server-Android-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: SJ-Server-v2-Pro-APK
+          path: app/build/outputs/apk/release/app-release.apk

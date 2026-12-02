@@ -1,196 +1,588 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/rootContainer"
+<androidx.drawerlayout.widget.DrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/drawerLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/sj_bg">
 
-    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-        android:id="@+id/swipeRefresh"
+    <!-- MAIN CONTENT AREA -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
-        <WebView
-            android:id="@+id/webView"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@color/sj_bg" />
-    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+            android:orientation="vertical">
 
-    <ProgressBar
-        android:id="@+id/topProgress"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent"
-        android:layout_height="3dp"
-        android:max="100"
-        android:progressTint="@color/sj_accent"
-        android:progressBackgroundTint="#22FFFFFF"
-        android:visibility="gone" />
+            <!-- SLEEK NATIVE SPIDER-MAN TOP BAR -->
+            <LinearLayout
+                android:id="@+id/topAppBar"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:background="@drawable/bg_topbar"
+                android:elevation="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp">
 
-    <!-- Secret Top-Right Corner Tap Zone (Always works even if Floating Gear is hidden) -->
-    <View
-        android:id="@+id/secretSettingsZone"
-        android:layout_width="56dp"
-        android:layout_height="56dp"
-        android:layout_gravity="top|end"
-        android:background="@android:color/transparent" />
+                <ImageButton
+                    android:id="@+id/btnOpenDrawer"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Menu"
+                    android:src="@drawable/ic_menu" />
 
-    <!-- Subtle Floating Settings / Multi-Server Pill -->
+                <LinearLayout
+                    android:id="@+id/topTitleArea"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:id="@+id/topStatusDot"
+                            android:layout_width="8dp"
+                            android:layout_height="8dp"
+                            android:background="@drawable/bg_dot" />
+
+                        <TextView
+                            android:id="@+id/tvTopBrand"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="SJ's Server"
+                            android:textColor="#FFFFFF"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvTopSub"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Powered by Junaid"
+                        android:textColor="@color/sj_accent"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <ImageButton
+                    android:id="@+id/btnTopSound"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Sound Effects"
+                    android:src="@drawable/ic_sound_on" />
+
+                <ImageButton
+                    android:id="@+id/btnTopOfflineTools"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Offline Tools"
+                    android:src="@drawable/ic_tools" />
+
+                <ImageButton
+                    android:id="@+id/btnTopRefresh"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Refresh"
+                    android:src="@drawable/ic_refresh" />
+            </LinearLayout>
+
+            <!-- Red/Blue Spider-Man Accent Divider -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="2dp"
+                android:background="@drawable/bg_btn_primary" />
+
+            <!-- Progress Bar -->
+            <ProgressBar
+                android:id="@+id/topProgress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:max="100"
+                android:progressBackgroundTint="#22FFFFFF"
+                android:progressTint="@color/sj_accent"
+                android:visibility="gone" />
+
+            <!-- WebView inside SwipeRefresh -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+                    android:id="@+id/swipeRefresh"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent">
+
+                    <WebView
+                        android:id="@+id/webView"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@color/sj_bg" />
+                </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+                <!-- Premium Offline / Auto-IP Recovery Screen -->
+                <ScrollView
+                    android:id="@+id/offlineOverlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@color/sj_bg"
+                    android:fillViewport="true"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:orientation="vertical"
+                        android:padding="22dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_glass_card"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:padding="22dp">
+
+                            <ImageView
+                                android:layout_width="86dp"
+                                android:layout_height="86dp"
+                                android:contentDescription="Logo"
+                                android:src="@drawable/ic_sj_brand_logo" />
+
+                            <TextView
+                                android:id="@+id/offlineTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:text="Server Offline"
+                                android:textColor="#FFFFFF"
+                                android:textSize="20sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/offlineDetails"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:gravity="center"
+                                android:text="PC band hai ya Wi-Fi IP change ho gaya hai."
+                                android:textColor="@color/sj_muted"
+                                android:textSize="12.5sp" />
+
+                            <Button
+                                android:id="@+id/btnRetry"
+                                android:layout_width="match_parent"
+                                android:layout_height="46dp"
+                                android:layout_marginTop="16dp"
+                                android:background="@drawable/bg_btn_primary"
+                                android:text="Retry Connection"
+                                android:textAllCaps="false"
+                                android:textColor="#FFFFFF"
+                                android:textStyle="bold" />
+
+                            <Button
+                                android:id="@+id/btnAutoScanIp"
+                                android:layout_width="match_parent"
+                                android:layout_height="44dp"
+                                android:layout_marginTop="9dp"
+                                android:background="@drawable/bg_btn_outline"
+                                android:text="Auto-Scan Same Wi-Fi IP"
+                                android:textAllCaps="false"
+                                android:textColor="@color/sj_accent"
+                                android:textStyle="bold" />
+
+                            <Button
+                                android:id="@+id/btnOfflineToolsOpen"
+                                android:layout_width="match_parent"
+                                android:layout_height="44dp"
+                                android:layout_marginTop="9dp"
+                                android:background="@drawable/bg_btn_outline"
+                                android:text="Use Offline Tools (Calc, Notes, PDFs)"
+                                android:textAllCaps="false"
+                                android:textColor="@color/sj_gold"
+                                android:textStyle="bold" />
+
+                            <Button
+                                android:id="@+id/btnOfflineOpenMenu"
+                                android:layout_width="match_parent"
+                                android:layout_height="42dp"
+                                android:layout_marginTop="9dp"
+                                android:background="@drawable/bg_btn_outline"
+                                android:text="Open Side Menu / Switch Server"
+                                android:textAllCaps="false"
+                                android:textColor="#FFFFFF" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </ScrollView>
+            </FrameLayout>
+        </LinearLayout>
+
+        <!-- ANIMATED SPIDER-MAN SPLASH OVERLAY -->
+        <FrameLayout
+            android:id="@+id/splashOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/sj_bg"
+            android:elevation="20dp">
+
+            <View
+                android:id="@+id/splashRing1"
+                android:layout_width="140dp"
+                android:layout_height="140dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_radar_ring" />
+
+            <View
+                android:id="@+id/splashRing2"
+                android:layout_width="140dp"
+                android:layout_height="140dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_radar_ring_blue" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="24dp">
+
+                <ImageView
+                    android:id="@+id/splashLogo"
+                    android:layout_width="132dp"
+                    android:layout_height="132dp"
+                    android:contentDescription="SJ's Server"
+                    android:src="@drawable/ic_sj_brand_logo" />
+
+                <TextView
+                    android:id="@+id/splashTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:letterSpacing="0.14"
+                    android:text="SJ'S SERVER"
+                    android:textColor="#FFFFFF"
+                    android:textSize="28sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/splashPowered"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_btn_outline"
+                    android:letterSpacing="0.12"
+                    android:paddingStart="14dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="4dp"
+                    android:text="POWERED BY JUNAID"
+                    android:textColor="@color/sj_accent"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+    </FrameLayout>
+
+    <!-- SPIDER-MAN PREMIUM SIDE MENU BAR (NAVIGATION DRAWER) -->
     <LinearLayout
-        android:id="@+id/floatingSettingsPill"
-        android:layout_width="wrap_content"
-        android:layout_height="38dp"
-        android:layout_gravity="bottom|end"
-        android:layout_marginEnd="14dp"
-        android:layout_marginBottom="18dp"
-        android:background="@drawable/bg_dock_pill"
-        android:gravity="center"
-        android:orientation="horizontal"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:alpha="0.72"
-        android:elevation="8dp">
-
-        <ImageView
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:src="@drawable/ic_settings_gear"
-            android:contentDescription="Settings" />
-
-        <TextView
-            android:id="@+id/floatingServerLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:text="Servers"
-            android:textColor="#FFFFFF"
-            android:textSize="11.5sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <!-- Premium Offline / Server Down Screen -->
-    <LinearLayout
-        android:id="@+id/offlineOverlay"
-        android:layout_width="match_parent"
+        android:id="@+id/sideDrawer"
+        android:layout_width="315dp"
         android:layout_height="match_parent"
+        android:layout_gravity="start"
         android:background="@color/sj_bg"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:padding="24dp"
-        android:visibility="gone">
+        android:orientation="vertical">
 
+        <!-- Drawer Spider-Man Header -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_glass_card"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="24dp">
+            android:background="@drawable/bg_drawer_header"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="16dp">
 
             <ImageView
-                android:layout_width="76dp"
-                android:layout_height="76dp"
-                android:src="@drawable/ic_app_logo"
-                android:contentDescription="Logo" />
+                android:layout_width="60dp"
+                android:layout_height="60dp"
+                android:contentDescription="Logo"
+                android:src="@drawable/ic_sj_brand_logo" />
 
-            <TextView
-                android:id="@+id/offlineTitle"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:text="Server Not Reachable"
-                android:textColor="@color/sj_text"
-                android:textSize="20sp"
-                android:textStyle="bold" />
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/offlineDetails"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center"
-                android:text="PC band hai ya Wi-Fi IP change ho gaya hai."
-                android:textColor="@color/sj_muted"
-                android:textSize="13sp" />
+                <TextView
+                    android:id="@+id/drawerBrandTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="SJ's Server"
+                    android:textColor="#FFFFFF"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/btnRetry"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="18dp"
-                android:background="@drawable/bg_btn_primary"
-                android:text="Retry Connection"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/drawerPoweredBy"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Powered by Junaid"
+                    android:textColor="@color/sj_accent"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/btnAutoScanIp"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_btn_outline"
-                android:text="Auto-Scan Wi-Fi for SJ Server"
-                android:textAllCaps="false"
-                android:textColor="@color/sj_accent"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnOfflineSwitchServer"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_btn_outline"
-                android:text="Open Server Settings"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF" />
+                <TextView
+                    android:id="@+id/drawerActiveUrl"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="No server selected"
+                    android:textColor="#E2E8F0"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
         </LinearLayout>
+
+        <!-- Scrollable Drawer Body -->
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <!-- SERVERS SECTION -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:letterSpacing="0.08"
+                        android:text="SERVERS"
+                        android:textColor="@color/sj_accent"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnDrawerPingAll"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="4dp"
+                        android:text="PING ALL"
+                        android:textColor="@color/sj_green"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnDrawerAddServer"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="5dp"
+                        android:background="@drawable/bg_btn_primary"
+                        android:text="+ Add Server"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnDrawerScanIp"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:layout_marginStart="5dp"
+                        android:background="@drawable/bg_btn_outline"
+                        android:text="Scan Wi-Fi IP"
+                        android:textAllCaps="false"
+                        android:textColor="@color/sj_accent"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvDrawerScanStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:textColor="@color/sj_gold"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
+
+                <!-- Server Cards Container inside Side Menu -->
+                <LinearLayout
+                    android:id="@+id/drawerServerList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical" />
+
+                <!-- OFFLINE PREMIUM TOOLS SECTION -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="10dp"
+                    android:layout_marginBottom="10dp"
+                    android:background="#26FFFFFF" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.08"
+                    android:text="OFFLINE TOOLS (NO SERVER NEEDED)"
+                    android:textColor="@color/sj_gold"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnToolCalc"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_btn_outline"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="14dp"
+                    android:text="GST &amp; Bill Discount Calculator"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12.5sp" />
+
+                <Button
+                    android:id="@+id/btnToolNotes"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_btn_outline"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="14dp"
+                    android:text="Offline Quick Notes &amp; Checklist"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12.5sp" />
+
+                <Button
+                    android:id="@+id/btnToolDownloads"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_btn_outline"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="14dp"
+                    android:text="Offline Saved PDFs &amp; Downloads"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12.5sp" />
+
+                <Button
+                    android:id="@+id/btnToolNetInfo"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_btn_outline"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="14dp"
+                    android:text="Wi-Fi IP &amp; Port Diagnostics"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12.5sp" />
+
+                <!-- APP SETTINGS & ABOUT SECTION -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="10dp"
+                    android:background="#26FFFFFF" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.08"
+                    android:text="APP CONTROLS"
+                    android:textColor="@color/sj_accent"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnDrawerSettings"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_btn_outline"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="14dp"
+                    android:text="App Settings &amp; Auto-IP Connect"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12.5sp" />
+
+                <Button
+                    android:id="@+id/btnDrawerAbout"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_btn_outline"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="14dp"
+                    android:text="About SJ's Server &amp; All Features"
+                    android:textAllCaps="false"
+                    android:textColor="@color/sj_accent"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- Drawer Footer -->
+        <TextView
+            android:id="@+id/drawerFooter"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#0B1120"
+            android:gravity="center"
+            android:padding="10dp"
+            android:text="SJ's Server v2.0 Pro • Created by Junaid"
+            android:textColor="@color/sj_muted"
+            android:textSize="11sp" />
     </LinearLayout>
 
-    <!-- Native Animated Splash Screen Overlay -->
-    <LinearLayout
-        android:id="@+id/splashOverlay"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@color/sj_bg"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:padding="24dp">
-
-        <ImageView
-            android:id="@+id/splashLogo"
-            android:layout_width="116dp"
-            android:layout_height="116dp"
-            android:src="@drawable/ic_app_logo"
-            android:contentDescription="SJ Server" />
-
-        <TextView
-            android:id="@+id/splashTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:letterSpacing="0.14"
-            android:text="SJ'S SERVER"
-            android:textColor="#FFFFFF"
-            android:textSize="26sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/splashSub"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:letterSpacing="0.12"
-            android:text="CREATED BY JUNAID"
-            android:textColor="@color/sj_accent"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <ProgressBar
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:layout_marginTop="24dp"
-            android:indeterminateTint="@color/sj_primary" />
-    </LinearLayout>
-
-</FrameLayout>
+</androidx.drawerlayout.widget.DrawerLayout>

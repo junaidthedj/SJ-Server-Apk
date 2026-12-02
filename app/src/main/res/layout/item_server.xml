@@ -3,9 +3,9 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="8dp"
-    android:background="#1AFFFFFF"
+    android:background="@drawable/bg_server_card"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="10dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -15,19 +15,21 @@
 
         <View
             android:id="@+id/statusDot"
-            android:layout_width="10dp"
-            android:layout_height="10dp"
-            android:background="#94A3B8" />
+            android:layout_width="9dp"
+            android:layout_height="9dp"
+            android:background="@drawable/bg_dot" />
 
         <TextView
             android:id="@+id/tvSrvName"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_marginStart="8dp"
-            android:text="Shop Main PC"
+            android:layout_marginStart="7dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Main Server"
             android:textColor="#FFFFFF"
-            android:textSize="14sp"
+            android:textSize="13.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -35,13 +37,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="#3322C55E"
-            android:paddingStart="7dp"
-            android:paddingEnd="7dp"
+            android:paddingStart="6dp"
             android:paddingTop="2dp"
+            android:paddingEnd="6dp"
             android:paddingBottom="2dp"
             android:text="DEFAULT"
             android:textColor="#4ADE80"
-            android:textSize="10sp"
+            android:textSize="9.5sp"
             android:textStyle="bold"
             android:visibility="gone" />
     </LinearLayout>
@@ -50,73 +52,74 @@
         android:id="@+id/tvSrvUrl"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:maxLines="1"
         android:text="http://192.168.1.6:7620"
         android:textColor="@color/sj_accent"
-        android:textSize="12sp" />
+        android:textSize="11.5sp" />
 
     <TextView
         android:id="@+id/tvPingStatus"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:text="Checking..."
+        android:layout_marginTop="1dp"
+        android:text="Tap Ping All"
         android:textColor="@color/sj_muted"
-        android:textSize="10.5sp" />
+        android:textSize="10sp" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="7dp"
         android:orientation="horizontal">
 
         <Button
             android:id="@+id/btnConnect"
             android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_weight="1.2"
-            android:layout_marginEnd="4dp"
+            android:layout_height="30dp"
+            android:layout_weight="1.1"
+            android:layout_marginEnd="3dp"
             android:background="@drawable/bg_btn_primary"
             android:text="Open"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
-            android:textSize="11.5sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
 
         <Button
             android:id="@+id/btnSetDefault"
             android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_weight="1.2"
-            android:layout_marginEnd="4dp"
+            android:layout_height="30dp"
+            android:layout_weight="1.1"
+            android:layout_marginEnd="3dp"
             android:background="@drawable/bg_btn_outline"
-            android:text="Set Default"
+            android:text="Default"
             android:textAllCaps="false"
-            android:textColor="#FDE047"
-            android:textSize="11sp" />
+            android:textColor="@color/sj_gold"
+            android:textSize="10.5sp" />
 
         <Button
             android:id="@+id/btnEditSrv"
             android:layout_width="0dp"
-            android:layout_height="34dp"
+            android:layout_height="30dp"
             android:layout_weight="0.8"
-            android:layout_marginEnd="4dp"
+            android:layout_marginEnd="3dp"
             android:background="@drawable/bg_btn_outline"
             android:text="Edit"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
-            android:textSize="11sp" />
+            android:textSize="10.5sp" />
 
         <Button
             android:id="@+id/btnDelSrv"
             android:layout_width="0dp"
-            android:layout_height="34dp"
+            android:layout_height="30dp"
             android:layout_weight="0.8"
             android:background="@drawable/bg_btn_outline"
             android:text="Del"
             android:textAllCaps="false"
             android:textColor="#FCA5A5"
-            android:textSize="11sp" />
+            android:textSize="10.5sp" />
     </LinearLayout>
-
 </LinearLayout>

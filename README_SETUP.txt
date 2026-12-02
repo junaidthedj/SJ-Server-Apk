@@ -1,26 +1,14 @@
-=========================================================
-  SJ'S SERVER ANDROID APP — SETUP & CUSTOMIZATION GUIDE
-=========================================================
+=============================================================
+  SJ'S SERVER ANDROID APP v2.0 PRO — UPDATE & BUILD GUIDE
+=============================================================
+  Created & Powered by Junaid
 
-1. CODE ME CUSTOMIZATION KAISE KAREIN:
-   File kholo:  app/src/main/java/com/sjserver/app/AppConfig.kt
-   Is ek hi file me saari settings hain:
-   - APP_NAME, CREATED_BY, SPLASH_ENABLED
-   - DEFAULT_SERVER_URL ("http://192.168.1.6:7620")
-   - PRESET_SERVERS (jitne chahe servers pehle se add kar sakte ho)
-   - SETTINGS_PIN_ENABLED = true, SETTINGS_PIN = "7620"
-   - SHOW_FLOATING_SETTINGS_PILL (false karne par sirf Top-Right corner 3-tap se Settings khulegi)
-   - BIOMETRIC_APP_LOCK (Fingerprint / Face Lock ON/OFF)
-   - KEEP_SCREEN_ON, BLOCK_SCREENSHOTS, PULL_TO_REFRESH_ENABLED
+1. PURANE REPO ME HI UPDATE KAREIN (NAYA REPO NAHI BANANA):
+   - Codespaces kholo -> SJ_Server_App_v2.zip upload karo -> Terminal me chalao:
+     rm -rf app .github && unzip -o SJ_Server_App_v2.zip && rm SJ_Server_App_v2.zip && git add . && git commit -m "v2 Pro" && git push
+   - GitHub Actions me "SJ-Server-v2-Pro-APK" download karke install kar lo!
 
-2. APK KAISE BANAYEIN (2 ASAN TARIKE):
-
-   TARIKA A — Bina Android Studio ke (GitHub Cloud - 2 Minute, Free, Zero RAM Load):
-   1) GitHub.com par ek naya Private/Public repo banao (e.g. "SJ-Server-App").
-   2) Is ZIP ke andar ke saare files/folders us repo me upload karo.
-   3) GitHub par "Actions" tab me jao -> "Build SJ Server APK" run hoga -> 2 min baad
-      "SJ-Server-Android-APK" download karke phone me install kar lo!
-
-   TARIKA B — Android Studio se (Offline PC par):
-   1) Is folder ko Android Studio me Open karo.
-   2) Gradle sync hone do -> Build -> Build Bundle(s) / APK(s) -> Build APK(s).
+2. CODE SE CUSTOMIZATION:
+   - File: app/src/main/java/com/sjserver/app/AppConfig.kt
+   - Yahan se app name, Powered by text, default IP, scan port, PIN lock,
+     Biometric lock, colors sab change karke commit kar do — 2 min me naya APK ready!

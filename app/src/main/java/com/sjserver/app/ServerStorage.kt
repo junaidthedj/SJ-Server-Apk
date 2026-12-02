@@ -9,21 +9,22 @@ data class ServerEntry(
     val id: String,
     var name: String,
     var url: String,
-    var pingStatus: String = "Tap Check Ping",
+    var pingStatus: String = "Tap Ping All",
     var isOnline: Boolean? = null
 )
 
 class ServerStorage(context: Context) {
-    private val prefs = context.getSharedPreferences("sj_server_store_v1", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("sj_server_store_v2", Context.MODE_PRIVATE)
 
     init {
-        if (!prefs.contains("servers_json")) {
+        if (!prefs.contains("initialized_v2")) {
             val initial = mutableListOf<ServerEntry>()
             val seen = mutableSetOf<String>()
 
+            val defUrl = normalizeUrl(AppConfig.DEFAULT_SERVER_URL)
             val defId = UUID.randomUUID().toString()
-            initial.add(ServerEntry(defId, AppConfig.DEFAULT_SERVER_NAME, normalizeUrl(AppConfig.DEFAULT_SERVER_URL)))
-            seen.add(normalizeUrl(AppConfig.DEFAULT_SERVER_URL))
+            initial.add(ServerEntry(defId, AppConfig.DEFAULT_SERVER_NAME, defUrl))
+            seen.add(defUrl)
 
             for ((n, u) in AppConfig.PRESET_SERVERS) {
                 val nu = normalizeUrl(u)
@@ -34,8 +35,33 @@ class ServerStorage(context: Context) {
             }
             saveAll(initial)
             setDefaultServerId(defId)
+            prefs.edit().putBoolean("initialized_v2", true).apply()
         }
     }
+
+    var autoFindIpOnFail: Boolean
+        get() = prefs.getBoolean("auto_find_ip", AppConfig.AUTO_FIND_IP_ON_FAIL_DEFAULT)
+        set(v) = prefs.edit().putBoolean("auto_find_ip", v).apply()
+
+    var autoScanPort: Int
+        get() = prefs.getInt("auto_scan_port", AppConfig.AUTO_SCAN_PORT)
+        set(v) = prefs.edit().putInt("auto_scan_port", v).apply()
+
+    var keepScreenOn: Boolean
+        get() = prefs.getBoolean("keep_screen_on", AppConfig.KEEP_SCREEN_ON_DEFAULT)
+        set(v) = prefs.edit().putBoolean("keep_screen_on", v).apply()
+
+    var pullToRefresh: Boolean
+        get() = prefs.getBoolean("pull_refresh", AppConfig.PULL_TO_REFRESH_DEFAULT)
+        set(v) = prefs.edit().putBoolean("pull_refresh", v).apply()
+
+    var settingsPinEnabled: Boolean
+        get() = prefs.getBoolean("settings_pin_en", AppConfig.SETTINGS_PIN_ENABLED_DEFAULT)
+        set(v) = prefs.edit().putBoolean("settings_pin_en", v).apply()
+
+    var settingsPin: String
+        get() = prefs.getString("settings_pin", AppConfig.SETTINGS_PIN_DEFAULT) ?: AppConfig.SETTINGS_PIN_DEFAULT
+        set(v) = prefs.edit().putString("settings_pin", v).apply()
 
     fun getAll(): MutableList<ServerEntry> {
         val raw = prefs.getString("servers_json", "[]") ?: "[]"
@@ -47,18 +73,12 @@ class ServerStorage(context: Context) {
                 list.add(
                     ServerEntry(
                         id = o.optString("id", UUID.randomUUID().toString()),
-                        name = o.optString("name", "SJ Server"),
+                        name = o.optString("name", "Server"),
                         url = o.optString("url", AppConfig.DEFAULT_SERVER_URL)
                     )
                 )
             }
         } catch (_: Exception) { }
-        if (list.isEmpty()) {
-            val d = ServerEntry(UUID.randomUUID().toString(), AppConfig.DEFAULT_SERVER_NAME, normalizeUrl(AppConfig.DEFAULT_SERVER_URL))
-            list.add(d)
-            saveAll(list)
-            setDefaultServerId(d.id)
-        }
         return list
     }
 
@@ -74,16 +94,15 @@ class ServerStorage(context: Context) {
         prefs.edit().putString("servers_json", arr.toString()).apply()
     }
 
-    fun getDefaultServerId(): String {
-        return prefs.getString("default_server_id", "") ?: ""
-    }
+    fun getDefaultServerId(): String = prefs.getString("default_server_id", "") ?: ""
 
     fun setDefaultServerId(id: String) {
         prefs.edit().putString("default_server_id", id).apply()
     }
 
-    fun getDefaultServer(): ServerEntry {
+    fun getDefaultServer(): ServerEntry? {
         val all = getAll()
+        if (all.isEmpty()) return null
         val defId = getDefaultServerId()
         return all.firstOrNull { it.id == defId } ?: all.first()
     }
@@ -104,17 +123,20 @@ class ServerStorage(context: Context) {
         val entry = ServerEntry(UUID.randomUUID().toString(), cleanName, cleanUrl)
         list.add(entry)
         saveAll(list)
+        if (list.size == 1 || getDefaultServerId().isEmpty()) {
+            setDefaultServerId(entry.id)
+        }
         return entry
     }
 
+    // Allows deleting ANY server, including the Default Server!
     fun delete(id: String): Boolean {
         val list = getAll()
-        if (list.size <= 1) return false
         val removed = list.removeAll { it.id == id }
         if (removed) {
             saveAll(list)
-            if (getDefaultServerId() == id && list.isNotEmpty()) {
-                setDefaultServerId(list.first().id)
+            if (getDefaultServerId() == id) {
+                setDefaultServerId(list.firstOrNull()?.id ?: "")
             }
         }
         return removed
@@ -128,6 +150,13 @@ class ServerStorage(context: Context) {
                 u = "http://$u"
             }
             return u.trimEnd('/')
+        }
+
+        fun extractPort(urlStr: String, fallback: Int): Int {
+            return try {
+                val cleaned = urlStr.replace("http://", "", true).replace("https://", "", true).substringBefore("/")
+                if (cleaned.contains(":")) cleaned.substringAfter(":").toIntOrNull() ?: fallback else fallback
+            } catch (_: Exception) { fallback }
         }
     }
 }

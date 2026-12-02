@@ -1,11 +1,13 @@
 <resources>
     <color name="sj_bg">#070B14</color>
-    <color name="sj_card">#0D1528</color>
+    <color name="sj_surface">#0C1324</color>
+    <color name="sj_card">#111B33</color>
     <color name="sj_primary">#E50914</color>
     <color name="sj_secondary">#1D4ED8</color>
     <color name="sj_accent">#38BDF8</color>
     <color name="sj_green">#22C55E</color>
     <color name="sj_red">#EF4444</color>
+    <color name="sj_gold">#FACC15</color>
     <color name="sj_text">#F8FAFC</color>
     <color name="sj_muted">#94A3B8</color>
 </resources>
