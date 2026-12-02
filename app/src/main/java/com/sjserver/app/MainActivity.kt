@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.net.Network
@@ -35,7 +36,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -49,6 +49,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.AppCompatButton
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -61,6 +62,7 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
 
@@ -69,19 +71,29 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swipeRefresh: SwipeRefreshLayout
     private lateinit var topProgress: ProgressBar
     private lateinit var splashOverlay: FrameLayout
-    private lateinit var offlineOverlay: ScrollView
+    private lateinit var splashPopupCard: LinearLayout
+    private lateinit var offlineOverlay: FrameLayout
     private lateinit var offlineDetails: TextView
+    private lateinit var tvNetBanner: TextView
     private lateinit var topStatusDot: View
     private lateinit var tvTopBrand: TextView
     private lateinit var tvTopSub: TextView
     private lateinit var btnTopSound: ImageButton
     private lateinit var drawerActiveUrl: TextView
     private lateinit var drawerServerList: LinearLayout
+    private lateinit var drawerHeaderBox: LinearLayout
+    private lateinit var sideDrawer: LinearLayout
+    private lateinit var topAccentLine: View
+    private lateinit var splashWebAnim: SpiderWebView
+    private lateinit var offlineWebAnim: SpiderWebView
 
     private lateinit var storage: ServerStorage
     private lateinit var sfx: SpideySoundEngine
+    private lateinit var theme: ThemeManager
     private var activeServer: ServerEntry? = null
 
+    private var lastLoadedUrl: String? = null
+    private var pageEverLoadedOk = false
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var cameraPhotoUri: Uri? = null
     private var lastBackPressed = 0L
@@ -125,13 +137,12 @@ class MainActivity : AppCompatActivity() {
 
         storage = ServerStorage(this)
         sfx = SpideySoundEngine(this)
+        theme = ThemeManager(this)
 
         if (storage.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (AppConfig.BLOCK_SCREENSHOTS) {
             window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         }
-        window.statusBarColor = Color.parseColor(AppConfig.COLOR_BG)
-        window.navigationBarColor = Color.parseColor(AppConfig.COLOR_BG)
 
         setContentView(R.layout.activity_main)
 
@@ -140,14 +151,21 @@ class MainActivity : AppCompatActivity() {
         swipeRefresh = findViewById(R.id.swipeRefresh)
         topProgress = findViewById(R.id.topProgress)
         splashOverlay = findViewById(R.id.splashOverlay)
+        splashPopupCard = findViewById(R.id.splashPopupCard)
         offlineOverlay = findViewById(R.id.offlineOverlay)
         offlineDetails = findViewById(R.id.offlineDetails)
+        tvNetBanner = findViewById(R.id.tvNetBanner)
         topStatusDot = findViewById(R.id.topStatusDot)
         tvTopBrand = findViewById(R.id.tvTopBrand)
         tvTopSub = findViewById(R.id.tvTopSub)
         btnTopSound = findViewById(R.id.btnTopSound)
         drawerActiveUrl = findViewById(R.id.drawerActiveUrl)
         drawerServerList = findViewById(R.id.drawerServerList)
+        drawerHeaderBox = findViewById(R.id.drawerHeaderBox)
+        sideDrawer = findViewById(R.id.sideDrawer)
+        topAccentLine = findViewById(R.id.topAccentLine)
+        splashWebAnim = findViewById(R.id.splashWebAnim)
+        offlineWebAnim = findViewById(R.id.offlineWebAnim)
 
         findViewById<TextView>(R.id.splashTitle).text = AppConfig.APP_NAME.uppercase()
         findViewById<TextView>(R.id.splashPowered).text = AppConfig.POWERED_BY.uppercase()
@@ -155,109 +173,121 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.drawerPoweredBy).text = AppConfig.POWERED_BY
         findViewById<TextView>(R.id.drawerFooter).text = "${AppConfig.APP_NAME} ${AppConfig.APP_VERSION} • ${AppConfig.CREATED_BY}"
 
-        if (!AppConfig.SHOW_TOP_BAR) findViewById<View>(R.id.topAppBar).visibility = View.GONE
-
-        // Top Bar
+        // Top Bar Controls
         findViewById<ImageButton>(R.id.btnOpenDrawer).setOnClickListener {
-            haptic(it); sfx.playSpiderSense()
+            spideyClickFx(it); sfx.playSpiderSense()
             renderDrawerServers()
             drawerLayout.openDrawer(GravityCompat.START)
         }
         findViewById<View>(R.id.topTitleArea).setOnClickListener {
-            haptic(it); sfx.playWebShoot()
+            spideyClickFx(it); sfx.playWebShoot()
             renderDrawerServers()
             drawerLayout.openDrawer(GravityCompat.START)
         }
         btnTopSound.setOnClickListener {
-            haptic(it)
+            spideyClickFx(it)
             sfx.isEnabled = !sfx.isEnabled
             syncSoundIcon()
             if (sfx.isEnabled) sfx.playSpiderSense()
             Toast.makeText(this, if (sfx.isEnabled) "Spider-Man SFX ON" else "Sound Effects OFF", Toast.LENGTH_SHORT).show()
         }
         findViewById<ImageButton>(R.id.btnTopOfflineTools).setOnClickListener {
-            haptic(it); showOfflineToolsQuickPicker()
+            spideyClickFx(it)
+            showOfflineToolsQuickPicker()
         }
         findViewById<ImageButton>(R.id.btnTopRefresh).setOnClickListener {
-            haptic(it); sfx.playWebShoot()
-            val cur = activeServer
-            if (cur != null) loadServer(cur, resetAutoScan = true)
-            else drawerLayout.openDrawer(GravityCompat.START)
+            spideyClickFx(it); sfx.playWebShoot()
+            if (pageEverLoadedOk && !lastLoadedUrl.isNullOrEmpty() && offlineOverlay.visibility != View.VISIBLE) {
+                webView.reload()
+            } else {
+                activeServer?.let { s -> loadServer(s, resetAutoScan = true) }
+                    ?: drawerLayout.openDrawer(GravityCompat.START)
+            }
         }
 
         // Drawer Controls
-        findViewById<Button>(R.id.btnDrawerDiscoverAll).setOnClickListener {
-            haptic(it); drawerLayout.closeDrawers()
-            showMultiPortDiscoveryDialog()
+        findViewById<AppCompatButton>(R.id.btnDrawerDiscoverAll).setOnClickListener {
+            spideyClickFx(it); drawerLayout.closeDrawers()
+            showNetworkAndPortScannerDialog()
         }
-        findViewById<Button>(R.id.btnDrawerRemoteStart).setOnClickListener {
-            haptic(it); drawerLayout.closeDrawers()
-            showRemotePcStarterDialog()
+        findViewById<AppCompatButton>(R.id.btnDrawerRemotePc).setOnClickListener {
+            spideyClickFx(it); drawerLayout.closeDrawers()
+            openRemotePcLauncher()
         }
         findViewById<TextView>(R.id.btnDrawerAddServer).setOnClickListener {
-            haptic(it); sfx.playWebShoot()
+            spideyClickFx(it); sfx.playWebShoot()
             withPinGuard { showAddEditServerDialog(null) }
         }
         findViewById<TextView>(R.id.btnDrawerPingAll).setOnClickListener {
-            haptic(it); sfx.playWebShoot()
+            spideyClickFx(it); sfx.playWebShoot()
             pingAllDrawerServers()
         }
-        findViewById<Button>(R.id.btnToolCalc).setOnClickListener {
-            haptic(it); drawerLayout.closeDrawers()
-            OfflineTools.showGstCalculator(this, sfx)
+        findViewById<AppCompatButton>(R.id.btnToolCollection).setOnClickListener {
+            spideyClickFx(it); drawerLayout.closeDrawers()
+            CollectionManager.showCollectionDialog(this, sfx, theme, null)
         }
-        findViewById<Button>(R.id.btnToolNotes).setOnClickListener {
-            haptic(it); drawerLayout.closeDrawers()
-            OfflineTools.showOfflineNotes(this, sfx)
+        findViewById<AppCompatButton>(R.id.btnToolCalc).setOnClickListener {
+            spideyClickFx(it); drawerLayout.closeDrawers()
+            OfflineTools.showGstCalculator(this, sfx, theme)
         }
-        findViewById<Button>(R.id.btnToolDownloads).setOnClickListener {
-            haptic(it); drawerLayout.closeDrawers()
+        findViewById<AppCompatButton>(R.id.btnToolNotes).setOnClickListener {
+            spideyClickFx(it); drawerLayout.closeDrawers()
+            OfflineTools.showOfflineNotes(this, sfx, theme)
+        }
+        findViewById<AppCompatButton>(R.id.btnToolDownloads).setOnClickListener {
+            spideyClickFx(it); drawerLayout.closeDrawers()
             OfflineTools.showOfflineDownloads(this, sfx)
         }
-        findViewById<Button>(R.id.btnToolNetInfo).setOnClickListener {
-            haptic(it); drawerLayout.closeDrawers()
-            OfflineTools.showNetworkDiagnostics(this, storage, sfx) { showMultiPortDiscoveryDialog() }
+        findViewById<AppCompatButton>(R.id.btnDrawerTheme).setOnClickListener {
+            spideyClickFx(it); drawerLayout.closeDrawers()
+            showThemeCustomizerDialog()
         }
-        findViewById<Button>(R.id.btnDrawerSettings).setOnClickListener {
-            haptic(it); sfx.playWebShoot()
+        findViewById<AppCompatButton>(R.id.btnDrawerSettings).setOnClickListener {
+            spideyClickFx(it); sfx.playWebShoot()
             drawerLayout.closeDrawers()
             withPinGuard { showAppSettingsDialog() }
         }
-        findViewById<Button>(R.id.btnDrawerAbout).setOnClickListener {
-            haptic(it); drawerLayout.closeDrawers()
-            OfflineTools.showAboutDialog(this, sfx)
+        findViewById<AppCompatButton>(R.id.btnDrawerAbout).setOnClickListener {
+            spideyClickFx(it); drawerLayout.closeDrawers()
+            OfflineTools.showAboutDialog(this, sfx, theme)
         }
 
         // Offline Screen Controls
-        findViewById<Button>(R.id.btnOfflineRemoteStart).setOnClickListener {
-            haptic(it); showRemotePcStarterDialog()
+        findViewById<AppCompatButton>(R.id.btnOfflineRemoteStart).setOnClickListener {
+            spideyClickFx(it); openRemotePcLauncher()
         }
-        findViewById<Button>(R.id.btnRetry).setOnClickListener {
-            haptic(it); sfx.playWebShoot()
-            activeServer?.let { s -> loadServer(s, resetAutoScan = true) }
+        findViewById<AppCompatButton>(R.id.btnRetry).setOnClickListener {
+            spideyClickFx(it); sfx.playWebShoot()
+            val targetUrl = lastLoadedUrl
+            if (!targetUrl.isNullOrEmpty() && pageEverLoadedOk) {
+                offlineOverlay.visibility = View.GONE
+                webView.loadUrl(targetUrl)
+            } else {
+                activeServer?.let { s -> loadServer(s, resetAutoScan = true) }
+            }
         }
-        findViewById<Button>(R.id.btnOfflineMultiScan).setOnClickListener {
-            haptic(it); showMultiPortDiscoveryDialog()
+        findViewById<AppCompatButton>(R.id.btnAutoScanIp).setOnClickListener {
+            spideyClickFx(it); showNetworkAndPortScannerDialog()
         }
-        findViewById<Button>(R.id.btnOfflineToolsOpen).setOnClickListener {
-            haptic(it); showOfflineToolsQuickPicker()
+        findViewById<AppCompatButton>(R.id.btnOfflineCollection).setOnClickListener {
+            spideyClickFx(it); CollectionManager.showCollectionDialog(this, sfx, theme, null)
         }
-        findViewById<Button>(R.id.btnOfflineOpenMenu).setOnClickListener {
-            haptic(it); sfx.playSpiderSense()
+        findViewById<AppCompatButton>(R.id.btnOfflineToolsOpen).setOnClickListener {
+            spideyClickFx(it); showOfflineToolsQuickPicker()
+        }
+        findViewById<AppCompatButton>(R.id.btnOfflineOpenMenu).setOnClickListener {
+            spideyClickFx(it); sfx.playSpiderSense()
             renderDrawerServers()
             drawerLayout.openDrawer(GravityCompat.START)
         }
 
         swipeRefresh.isEnabled = storage.pullToRefresh
-        swipeRefresh.setColorSchemeColors(
-            Color.parseColor(AppConfig.COLOR_PRIMARY),
-            Color.parseColor(AppConfig.COLOR_ACCENT)
-        )
         swipeRefresh.setOnRefreshListener {
             sfx.playWebShoot()
             webView.reload()
         }
 
+        applyCurrentTheme()
         syncSoundIcon()
         setupWebView()
         setupBackNavigation()
@@ -271,20 +301,56 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyCurrentTheme() {
+        val bg = theme.bgColor()
+        val pri = theme.primaryColor()
+        val acc = theme.accentColor()
+        val d = resources.displayMetrics.density
+
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        drawerLayout.setBackgroundColor(bg)
+        sideDrawer.setBackgroundColor(bg)
+        offlineOverlay.setBackgroundColor(bg)
+        drawerHeaderBox.background = theme.makeHeaderDrawable()
+        topAccentLine.background = theme.makePrimaryButtonDrawable(0f, d)
+        tvTopSub.setTextColor(acc)
+        findViewById<TextView>(R.id.drawerPoweredBy).setTextColor(acc)
+        findViewById<TextView>(R.id.splashPowered).setTextColor(acc)
+        swipeRefresh.setColorSchemeColors(pri, acc)
+        splashWebAnim.setThemeColors(pri, acc)
+        offlineWebAnim.setThemeColors(pri, acc)
+
+        // Update primary buttons with active theme gradient
+        val priBtnIds = intArrayOf(
+            R.id.btnDrawerDiscoverAll, R.id.btnDrawerRemotePc,
+            R.id.btnOfflineRemoteStart, R.id.btnRetry
+        )
+        for (id in priBtnIds) {
+            findViewById<View>(id)?.background = theme.makePrimaryButtonDrawable(13f, d)
+        }
+        renderDrawerServers()
+    }
+
     private fun startAppWithSplash() {
         activeServer = storage.getDefaultServer()
         renderDrawerServers()
         if (activeServer != null) {
             loadServer(activeServer!!, resetAutoScan = true)
         } else {
-            showOfflineScreen("Koi server saved nahi hai. 'Scan All Active Wi-Fi Servers' ya Side Menu se server add karein.")
+            showOfflineScreen("Koi server saved nahi hai. Side Menu se '+ ADD' ya 'Scan All Wi-Fi Servers' karein.")
         }
 
+        // Speak "SJ App Powered By Junaid" on app open!
+        sfx.speakGreeting(AppConfig.VOICE_GREETING)
+
         if (AppConfig.SPLASH_ENABLED) {
-            runSplashSpiderAnimation()
+            runPopupSplashAnimation()
             sfx.playSpiderSense()
             Handler(Looper.getMainLooper()).postDelayed({
-                splashOverlay.animate().alpha(0f).setDuration(350).withEndAction {
+                sfx.playWebZip()
+                splashPopupCard.animate().scaleX(1.12f).scaleY(1.12f).alpha(0f).setDuration(280).start()
+                splashOverlay.animate().alpha(0f).setDuration(320).withEndAction {
                     splashOverlay.visibility = View.GONE
                 }.start()
             }, AppConfig.SPLASH_DURATION_MS)
@@ -293,28 +359,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun runSplashSpiderAnimation() {
-        val logo = findViewById<ImageView>(R.id.splashLogo)
+    private fun runPopupSplashAnimation() {
         val r1 = findViewById<View>(R.id.splashRing1)
         val r2 = findViewById<View>(R.id.splashRing2)
-        val title = findViewById<TextView>(R.id.splashTitle)
-        val sub = findViewById<TextView>(R.id.splashPowered)
 
-        logo.scaleX = 0.35f; logo.scaleY = 0.35f; logo.alpha = 0f
-        logo.animate().scaleX(1f).scaleY(1f).alpha(1f)
-            .setDuration(680).setInterpolator(OvershootInterpolator(1.3f)).start()
+        splashPopupCard.scaleX = 0.28f; splashPopupCard.scaleY = 0.28f; splashPopupCard.alpha = 0f
+        splashPopupCard.animate().scaleX(1f).scaleY(1f).alpha(1f)
+            .setDuration(620).setInterpolator(OvershootInterpolator(1.25f)).start()
 
-        title.translationY = 30f; title.alpha = 0f
-        title.animate().translationY(0f).alpha(1f).setStartDelay(220).setDuration(500).start()
+        r1.scaleX = 0.55f; r1.scaleY = 0.55f; r1.alpha = 0.95f
+        r1.animate().scaleX(2.8f).scaleY(2.8f).alpha(0f).setDuration(1400).start()
 
-        sub.translationY = 24f; sub.alpha = 0f
-        sub.animate().translationY(0f).alpha(1f).setStartDelay(380).setDuration(500).start()
-
-        r1.scaleX = 0.6f; r1.scaleY = 0.6f; r1.alpha = 0.9f
-        r1.animate().scaleX(2.6f).scaleY(2.6f).alpha(0f).setDuration(1250).start()
-
-        r2.scaleX = 0.6f; r2.scaleY = 0.6f; r2.alpha = 0.85f
-        r2.animate().scaleX(3.0f).scaleY(3.0f).alpha(0f).setStartDelay(260).setDuration(1300).start()
+        r2.scaleX = 0.55f; r2.scaleY = 0.55f; r2.alpha = 0.85f
+        r2.animate().scaleX(3.2f).scaleY(3.2f).alpha(0f).setStartDelay(260).setDuration(1450).start()
     }
 
     private fun syncSoundIcon() {
@@ -379,10 +436,24 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(AndroidBridge(), "SJAndroid")
 
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                if (!url.isNullOrEmpty() && !url.startsWith("about:")) {
+                    lastLoadedUrl = url
+                }
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                if (!url.isNullOrEmpty() && !url.startsWith("about:")) {
+                    lastLoadedUrl = url
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 swipeRefresh.isRefreshing = false
                 topProgress.visibility = View.GONE
                 if (offlineOverlay.visibility != View.VISIBLE) {
+                    pageEverLoadedOk = true
+                    tvNetBanner.visibility = View.GONE
                     activeServer?.let { setTopStatus(true, it.name, it.url) }
                 }
                 injectNativePdfBridge()
@@ -394,23 +465,15 @@ class MainActivity : AppCompatActivity() {
                     topProgress.visibility = View.GONE
                     activeServer?.let { setTopStatus(false, it.name, it.url) }
 
+                    // If user was already working on a page and internet just dropped briefly,
+                    // keep their exact lastLoadedUrl ready to resume!
                     if (storage.autoFindIpOnFail && !autoScanAttemptedForCurrentFail) {
                         autoScanAttemptedForCurrentFail = true
-                        val port = activeServer?.let { ServerStorage.extractPort(it.url, storage.autoScanPort) } ?: storage.autoScanPort
-                        showOfflineScreen("Saved IP reachable nahi hai...\nSame Wi-Fi par automatically Port $port scan ho raha hai...")
-                        LanScanner.scanSubnetForPort(this@MainActivity, port) { found ->
-                            runOnUiThread {
-                                if (found.isNotEmpty()) {
-                                    connectToAutoFoundUrl(found.first(), "Main Server")
-                                } else {
-                                    sfx.playError()
-                                    showOfflineScreen("Server reachable nahi hai (${activeServer?.url ?: ""}).\n\nAgar PC par SJ Server.ps1 band hai toh neeche 'Remote Start PC Server' dabayein, ya 'Scan All Active Wi-Fi Servers' karein.")
-                                }
-                            }
-                        }
+                        showOfflineScreen("Saved IP reachable nahi hai...\nSame Wi-Fi par automatically naya IP scan ho raha hai (Port ${storage.autoScanPort})...")
+                        runAutoFindAndConnect()
                     } else {
                         sfx.playError()
-                        showOfflineScreen("Server reachable nahi hai:\n${activeServer?.url ?: ""}\n\nNeeche 'Remote Start PC Server' se PC par .ps1 chalu karein ya 'Scan All Active Wi-Fi Servers' karein.")
+                        showOfflineScreen("Server reachable nahi hai (${activeServer?.url ?: ""}).\n\nPC par server band ho toh 'Remote Start PC Script' dabakar mobile se hi chalu kar sakte ho!")
                     }
                 }
             }
@@ -518,13 +581,11 @@ class MainActivity : AppCompatActivity() {
                     if (!dir.exists()) dir.mkdirs()
                     val outFile = File(dir, safeName)
                     FileOutputStream(outFile).use { it.write(bytes) }
-
                     try {
                         val dlDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "SJ_Server")
                         if (!dlDir.exists()) dlDir.mkdirs()
                         FileOutputStream(File(dlDir, safeName)).use { it.write(bytes) }
                     } catch (_: Exception) { }
-
                     sfx.playConnected()
                     val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", outFile)
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -558,7 +619,10 @@ class MainActivity : AppCompatActivity() {
     private fun loadServer(server: ServerEntry, resetAutoScan: Boolean) {
         if (resetAutoScan) autoScanAttemptedForCurrentFail = false
         activeServer = server
+        pageEverLoadedOk = false
+        lastLoadedUrl = server.url
         offlineOverlay.visibility = View.GONE
+        tvNetBanner.visibility = View.GONE
         setTopStatus(null, server.name, server.url)
         webView.loadUrl(server.url)
     }
@@ -568,9 +632,75 @@ class MainActivity : AppCompatActivity() {
         offlineOverlay.visibility = View.VISIBLE
     }
 
-    private fun connectToAutoFoundUrl(foundUrl: String, label: String) {
-        val existing = storage.getAll().firstOrNull { it.url == foundUrl }
-        val target = existing ?: storage.addOrUpdate(label, foundUrl)
+    // -------------------------------------------------------------------------
+    // SMART WIFI RECONNECT — RESUMES EXACT PAGE WITHOUT RESETTING TO HOME!
+    // -------------------------------------------------------------------------
+    private fun registerWifiAutoReconnect() {
+        if (!AppConfig.AUTO_RECONNECT_ON_WIFI) return
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onLost(network: Network) {
+                    runOnUiThread {
+                        if (pageEverLoadedOk && offlineOverlay.visibility != View.VISIBLE) {
+                            // Do NOT wipe WebView! Just show sleek reconnect banner.
+                            tvNetBanner.text = "Network disconnected — jahan kaam kar rahe the wahi save hai..."
+                            tvNetBanner.setBackgroundColor(Color.parseColor("#B45309"))
+                            tvNetBanner.visibility = View.VISIBLE
+                            activeServer?.let { setTopStatus(false, it.name, it.url) }
+                        }
+                    }
+                }
+
+                override fun onAvailable(network: Network) {
+                    runOnUiThread {
+                        if (offlineOverlay.visibility == View.VISIBLE) {
+                            val resumeUrl = lastLoadedUrl
+                            if (pageEverLoadedOk && !resumeUrl.isNullOrEmpty()) {
+                                offlineOverlay.visibility = View.GONE
+                                webView.loadUrl(resumeUrl)
+                            } else {
+                                activeServer?.let { loadServer(it, resetAutoScan = true) }
+                            }
+                        } else if (tvNetBanner.visibility == View.VISIBLE) {
+                            tvNetBanner.text = "Connected! Continuing where you left off..."
+                            tvNetBanner.setBackgroundColor(Color.parseColor("#16A34A"))
+                            activeServer?.let { setTopStatus(true, it.name, it.url) }
+                            sfx.playConnected()
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                tvNetBanner.visibility = View.GONE
+                            }, 1800)
+                        }
+                    }
+                }
+            }
+            cm.registerDefaultNetworkCallback(cb)
+            networkCallback = cb
+        } catch (_: Exception) { }
+    }
+
+    private fun runAutoFindAndConnect() {
+        val port = activeServer?.let { ServerStorage.extractPort(it.url, storage.autoScanPort) } ?: storage.autoScanPort
+        LanScanner.scanSubnetForPort(this, port) { found ->
+            runOnUiThread {
+                if (found.isNotEmpty()) {
+                    connectToDiscoveredUrl(found.first(), updateActive = true)
+                } else {
+                    sfx.playError()
+                    showOfflineScreen("Same Wi-Fi par Port $port ka koi active server nahi mila.\n\nAgar PC par server band hai toh 'Remote Start PC Script' use karein ya 'Scan All Wi-Fi Servers & Ports' karein.")
+                }
+            }
+        }
+    }
+
+    private fun connectToDiscoveredUrl(foundUrl: String, updateActive: Boolean) {
+        val cur = activeServer
+        val target = if (updateActive && cur != null) {
+            storage.addOrUpdate(cur.name, foundUrl, cur.id)
+        } else {
+            val existing = storage.getAll().firstOrNull { it.url == foundUrl }
+            existing ?: storage.addOrUpdate("Server (${ServerStorage.extractPort(foundUrl, 7620)})", foundUrl)
+        }
         storage.setDefaultServerId(target.id)
         sfx.playConnected()
         Toast.makeText(this, "Connected: $foundUrl", Toast.LENGTH_LONG).show()
@@ -578,286 +708,381 @@ class MainActivity : AppCompatActivity() {
         loadServer(target, resetAutoScan = false)
     }
 
-    // =========================================================================
-    // FEATURE 1: MULTI-PORT SAME-WI-FI ACTIVE SERVERS DISCOVERY LIST
-    // =========================================================================
-    private fun showMultiPortDiscoveryDialog() {
+    // -------------------------------------------------------------------------
+    // MULTI-PORT WI-FI DISCOVERY + FULL 1..65535 PORT SCANNER DIALOG
+    // -------------------------------------------------------------------------
+    private fun showNetworkAndPortScannerDialog() {
         sfx.playSpiderSense()
-        val root = LinearLayout(this).apply {
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val cancelFlag = AtomicBoolean(false)
+
+        val scroll = ScrollView(this).apply { setBackgroundColor(theme.bgColor()) }
+        val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(36, 24, 36, 16)
-            setBackgroundColor(Color.parseColor("#0D1528"))
+            setPadding(dp(14), dp(14), dp(14), dp(16))
         }
 
-        val tvWifi = TextView(this).apply {
-            text = "Same Wi-Fi IP: ${LanScanner.getLocalWifiIp(this@MainActivity)}"
-            setTextColor(Color.parseColor("#38BDF8"))
-            textSize = 12f
-        }
-        val etPorts = EditText(this).apply {
-            hint = "Ports (comma separated, e.g. 7620, 8899, 8080)"
-            setText(storage.multiScanPorts)
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#94A3B8"))
-            textSize = 13f
-        }
-        val tvStatus = TextView(this).apply {
-            text = "Tap 'Scan All Active Servers' to discover all PCs & ports on this Wi-Fi."
-            setTextColor(Color.parseColor("#FACC15"))
-            textSize = 12f
-            setPadding(0, 10, 0, 10)
-        }
-        val btnScanNow = Button(this).apply {
-            text = "Scan All Active Servers Now"
-            setTextColor(Color.WHITE)
-            setBackgroundResource(R.drawable.bg_btn_primary)
-        }
-        val resultsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val sc = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 620)
-            addView(resultsBox)
-        }
-
-        root.addView(tvWifi)
-        root.addView(etPorts)
-        root.addView(btnScanNow)
-        root.addView(tvStatus)
-        root.addView(sc)
-
-        val dlg = AlertDialog.Builder(this)
-            .setTitle("Wi-Fi Multi-Port Server Discovery")
-            .setView(root)
-            .setNegativeButton("Close") { _, _ -> sfx.playWebZip() }
-            .create()
-
-        fun startScan() {
-            val rawPorts = etPorts.text.toString().trim()
-            storage.multiScanPorts = rawPorts
-            val ports = ServerStorage.parsePortList(rawPorts)
-            resultsBox.removeAllViews()
-            tvStatus.text = "Scanning Wi-Fi subnet on ports: ${ports.joinToString(", ")} ..."
-            btnScanNow.isEnabled = false
-            sfx.playWebShoot()
-
-            LanScanner.scanMultiPortServers(this, ports) { foundList ->
-                runOnUiThread {
-                    btnScanNow.isEnabled = true
-                    resultsBox.removeAllViews()
-                    if (foundList.isEmpty()) {
-                        sfx.playError()
-                        tvStatus.text = "Koi active server nahi mila in ports par: ${ports.joinToString(", ")}"
-                        return@runOnUiThread
-                    }
-                    sfx.playConnected()
-                    tvStatus.text = "Found ${foundList.size} active server(s) on this Wi-Fi! Tap Connect:"
-                    for (srv in foundList) {
-                        val card = LinearLayout(this).apply {
-                            orientation = LinearLayout.VERTICAL
-                            setPadding(18, 14, 18, 14)
-                            setBackgroundResource(R.drawable.bg_server_card)
-                            layoutParams = LinearLayout.LayoutParams(
-                                LinearLayout.LayoutParams.MATCH_PARENT,
-                                LinearLayout.LayoutParams.WRAP_CONTENT
-                            ).apply { topMargin = 10 }
-                        }
-                        val tvT = TextView(this).apply {
-                            text = "${srv.title}  (Port ${srv.port} • ${srv.pingMs}ms)"
-                            setTextColor(Color.WHITE)
-                            textSize = 13.5f
-                            setTypeface(null, android.graphics.Typeface.BOLD)
-                        }
-                        val tvU = TextView(this).apply {
-                            text = srv.url
-                            setTextColor(Color.parseColor("#38BDF8"))
-                            textSize = 12f
-                        }
-                        val row = LinearLayout(this).apply {
-                            orientation = LinearLayout.HORIZONTAL
-                            setPadding(0, 10, 0, 0)
-                        }
-                        val bConn = Button(this).apply {
-                            text = "Connect"
-                            setTextColor(Color.WHITE)
-                            textSize = 11.5f
-                            setBackgroundResource(R.drawable.bg_btn_primary)
-                            layoutParams = LinearLayout.LayoutParams(0, 92, 1f).apply { marginEnd = 8 }
-                            setOnClickListener {
-                                sfx.playWebShoot()
-                                dlg.dismiss()
-                                val existing = storage.getAll().firstOrNull { it.url == srv.url }
-                                val entry = existing ?: storage.addOrUpdate("${srv.title} (${srv.port})", srv.url)
-                                renderDrawerServers()
-                                loadServer(entry, resetAutoScan = true)
-                            }
-                        }
-                        val bSave = Button(this).apply {
-                            text = "Save + Default"
-                            setTextColor(Color.parseColor("#FACC15"))
-                            textSize = 11.5f
-                            setBackgroundResource(R.drawable.bg_btn_outline)
-                            layoutParams = LinearLayout.LayoutParams(0, 92, 1f).apply { marginStart = 8 }
-                            setOnClickListener {
-                                sfx.playConnected()
-                                dlg.dismiss()
-                                connectToAutoFoundUrl(srv.url, "${srv.title} (${srv.port})")
-                            }
-                        }
-                        row.addView(bConn)
-                        row.addView(bSave)
-                        card.addView(tvT)
-                        card.addView(tvU)
-                        card.addView(row)
-                        resultsBox.addView(card)
-                    }
-                }
-            }
-        }
-
-        btnScanNow.setOnClickListener { startScan() }
-        dlg.show()
-        startScan()
-    }
-
-    // =========================================================================
-    // FEATURE 2: REMOTE START / RESTART / STOP PC's SJ Server.ps1 OVER WI-FI
-    // =========================================================================
-    private fun showRemotePcStarterDialog() {
-        sfx.playSpiderSense()
-        val curHost = activeServer?.let { ServerStorage.extractHost(it.url) }?.ifEmpty { "192.168.1.6" } ?: "192.168.1.6"
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(36, 24, 36, 18)
-            setBackgroundColor(Color.parseColor("#0D1528"))
-        }
-
-        val tvHint = TextView(this).apply {
-            text = "PC par SJ_Remote_Starter.ps1 (Auto-Start) chal raha ho toh aap yahan se SJ Server.ps1 ko directly Start / Restart / Stop kar sakte ho:"
-            setTextColor(Color.parseColor("#94A3B8"))
-            textSize = 12f
-        }
-        val etIp = EditText(this).apply {
-            hint = "PC IP (e.g. 192.168.1.6)"
-            setText(curHost)
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#94A3B8"))
-        }
-        val tvResp = TextView(this).apply {
-            text = "Starter Port: ${storage.remoteStarterPort} • PIN: ${storage.remoteStarterPin}"
-            setTextColor(Color.parseColor("#38BDF8"))
+        val myIp = LanScanner.getLocalWifiIp(this)
+        box.addView(TextView(this).apply {
+            text = "Your Wi-Fi IP: $myIp"
+            setTextColor(theme.accentColor())
             textSize = 12.5f
-            setPadding(0, 14, 0, 14)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, 0, 0, dp(8))
+        })
+
+        val tvScanInfo = TextView(this).apply {
+            text = "Option 1: Scan same Wi-Fi for ALL active servers.\nOption 2: Scan ALL ports (1 to 65535) on any PC IP."
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 12f
+            setPadding(0, 0, 0, dp(8))
         }
 
-        fun runCmd(action: String, autoOpenAfter: Boolean) {
-            val ip = etIp.text.toString().trim()
-            if (ip.isEmpty()) return
-            sfx.playWebShoot()
-            tvResp.text = "Sending '$action' to PC ($ip:${storage.remoteStarterPort})..."
-            LanScanner.sendRemoteStarterCommand(ip, storage.remoteStarterPort, action, storage.remoteStarterPin) { ok, msg ->
-                runOnUiThread {
-                    if (ok) {
-                        sfx.playConnected()
-                        tvResp.setTextColor(Color.parseColor("#4ADE80"))
-                        tvResp.text = "SUCCESS: $msg"
-                        if (autoOpenAfter) {
-                            tvResp.append("\nConnecting to SJ Server in 2.5 sec...")
-                            Handler(Looper.getMainLooper()).postDelayed({
-                                val port = activeServer?.let { ServerStorage.extractPort(it.url, storage.autoScanPort) } ?: storage.autoScanPort
-                                val targetUrl = "http://$ip:$port"
-                                val existing = storage.getAll().firstOrNull { it.url == targetUrl }
-                                val entry = existing ?: storage.addOrUpdate("Main Server", targetUrl)
-                                loadServer(entry, resetAutoScan = true)
-                            }, 2500)
-                        }
-                    } else {
-                        sfx.playError()
-                        tvResp.setTextColor(Color.parseColor("#FCA5A5"))
-                        tvResp.text = "Not Reachable: $msg\n(PC par PC_Remote_Starter/Install_AutoStart.bat 1 baar run karein)"
-                    }
+        val progBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            visibility = View.GONE
+        }
+
+        val resultsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        lateinit var scanDialog: AlertDialog
+
+        fun addFoundItemRow(srv: DiscoveredServer) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setBackgroundResource(R.drawable.bg_server_card)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+            }
+            val info = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            info.addView(TextView(this).apply {
+                text = srv.url
+                setTextColor(Color.WHITE)
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+            })
+            info.addView(TextView(this).apply {
+                text = "Port ${srv.port} • Online (${srv.latencyMs}ms)"
+                setTextColor(Color.parseColor("#4ADE80"))
+                textSize = 11f
+            })
+            val bOpen = AppCompatButton(this).apply {
+                text = "Connect"
+                setTextColor(Color.WHITE)
+                textSize = 11f
+                setTypeface(null, Typeface.BOLD)
+                isAllCaps = false
+                minHeight = dp(34)
+                minWidth = 0
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                background = theme.makePrimaryButtonDrawable(10f, d)
+                setOnClickListener {
+                    cancelFlag.set(true)
+                    scanDialog.dismiss()
+                    connectToDiscoveredUrl(srv.url, updateActive = false)
                 }
             }
+            val bAdd = AppCompatButton(this).apply {
+                text = "+ Save"
+                setTextColor(Color.parseColor("#FACC15"))
+                textSize = 11f
+                isAllCaps = false
+                minHeight = dp(34)
+                minWidth = 0
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                setBackgroundResource(R.drawable.bg_btn_outline)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = dp(5) }
+                setOnClickListener {
+                    sfx.playConnected()
+                    storage.addOrUpdate("Server :${srv.port}", srv.url)
+                    renderDrawerServers()
+                    Toast.makeText(this@MainActivity, "Saved ${srv.url}", Toast.LENGTH_SHORT).show()
+                }
+            }
+            row.addView(info); row.addView(bOpen); row.addView(bAdd)
+            resultsBox.addView(row)
         }
 
-        val btnStart = Button(this).apply {
-            text = "START SJ Server.ps1 & Connect"
+        // Button 1: Fast Multi-Port Wi-Fi Discovery across all IPs
+        val btnScanWifiAll = AppCompatButton(this).apply {
+            text = "Scan Same Wi-Fi (All Active Servers)"
             setTextColor(Color.WHITE)
-            setBackgroundResource(R.drawable.bg_btn_green)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 115).apply { topMargin = 10 }
-            setOnClickListener { runCmd("start", autoOpenAfter = true) }
-        }
-        val btnRestart = Button(this).apply {
-            text = "RESTART SJ Server.ps1"
-            setTextColor(Color.WHITE)
-            setBackgroundResource(R.drawable.bg_btn_primary)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 110).apply { topMargin = 10 }
-            setOnClickListener { runCmd("restart", autoOpenAfter = true) }
-        }
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 10 }
-        }
-        val btnStatus = Button(this).apply {
-            text = "Check Status"
-            setTextColor(Color.parseColor("#38BDF8"))
-            setBackgroundResource(R.drawable.bg_btn_outline)
-            layoutParams = LinearLayout.LayoutParams(0, 102, 1f).apply { marginEnd = 6 }
-            setOnClickListener { runCmd("status", autoOpenAfter = false) }
-        }
-        val btnFindPc = Button(this).apply {
-            text = "Auto-Find PC"
-            setTextColor(Color.parseColor("#FACC15"))
-            setBackgroundResource(R.drawable.bg_btn_outline)
-            layoutParams = LinearLayout.LayoutParams(0, 102, 1f).apply { marginStart = 6 }
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            isAllCaps = false
+            minHeight = dp(44)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = theme.makePrimaryButtonDrawable(12f, d)
             setOnClickListener {
-                sfx.playSpiderSense()
-                tvResp.text = "Scanning Wi-Fi for PC Remote Starter (Port ${storage.remoteStarterPort})..."
-                LanScanner.scanMultiPortServers(this@MainActivity, listOf(storage.remoteStarterPort)) { list ->
-                    runOnUiThread {
-                        if (list.isNotEmpty()) {
-                            sfx.playConnected()
-                            etIp.setText(list.first().ip)
-                            tvResp.setTextColor(Color.parseColor("#4ADE80"))
-                            tvResp.text = "PC Found: ${list.first().ip}! Ab 'START SJ Server.ps1' dabayein."
-                        } else {
-                            sfx.playError()
-                            tvResp.setTextColor(Color.parseColor("#FCA5A5"))
-                            tvResp.text = "Port ${storage.remoteStarterPort} par koi PC Remote Starter nahi mila."
+                spideyClickFx(it); sfx.playWebShoot()
+                cancelFlag.set(false)
+                resultsBox.removeAllViews()
+                progBar.visibility = View.VISIBLE
+                progBar.progress = 0
+                val ports = (AppConfig.COMMON_DISCOVERY_PORTS.toSet() + storage.autoScanPort).toIntArray()
+                tvScanInfo.text = "Scanning Wi-Fi subnet on ${ports.size} server ports..."
+                LanScanner.scanWifiAllServers(
+                    context = this@MainActivity,
+                    ports = ports,
+                    cancelFlag = cancelFlag,
+                    onFound = { item ->
+                        runOnUiThread { sfx.playConnected(); addFoundItemRow(item) }
+                    },
+                    onProgress = { done, total ->
+                        runOnUiThread {
+                            progBar.progress = ((done * 100) / total.coerceAtLeast(1))
+                            tvScanInfo.text = "Scanning Wi-Fi... $done / $total checks"
+                        }
+                    },
+                    onFinished = { list ->
+                        runOnUiThread {
+                            progBar.visibility = View.GONE
+                            tvScanInfo.text = if (list.isEmpty()) "Koi active server nahi mila (Check Wi-Fi / PC)."
+                            else "Scan complete! Found ${list.size} active server(s)."
                         }
                     }
-                }
+                )
             }
         }
-        row2.addView(btnStatus)
-        row2.addView(btnFindPc)
 
-        root.addView(tvHint)
-        root.addView(etIp)
-        root.addView(btnStart)
-        root.addView(btnRestart)
-        root.addView(row2)
-        root.addView(tvResp)
+        // Section 2: Full 1 to 65535 Port Scanner on any PC IP!
+        val defaultTargetIp = activeServer?.let { ServerStorage.extractHost(it.url) }?.ifEmpty { storage.remoteAgentHost } ?: storage.remoteAgentHost
+        val etTargetIp = EditText(this).apply {
+            hint = "Target PC IP (e.g. 192.168.1.6)"
+            setText(defaultTargetIp)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#94A3B8"))
+            textSize = 13.5f
+        }
+        val portRangeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val etFromPort = EditText(this).apply {
+            hint = "From Port"
+            setText("1")
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#94A3B8"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        }
+        val etToPort = EditText(this).apply {
+            hint = "To Port"
+            setText("65535")
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#94A3B8"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) }
+        }
+        portRangeRow.addView(etFromPort); portRangeRow.addView(etToPort)
 
-        AlertDialog.Builder(this)
-            .setTitle("Remote PC Server Control")
-            .setView(root)
-            .setNegativeButton("Close") { _, _ -> sfx.playWebZip() }
-            .show()
+        val btnScanFullPorts = AppCompatButton(this).apply {
+            text = "Scan ALL Ports (1 to 65535) on This IP"
+            setTextColor(theme.accentColor())
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            isAllCaps = false
+            minHeight = dp(44)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundResource(R.drawable.bg_btn_outline)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+            setOnClickListener {
+                spideyClickFx(it); sfx.playSpiderSense()
+                val ip = etTargetIp.text.toString().trim()
+                val p1 = etFromPort.text.toString().toIntOrNull() ?: 1
+                val p2 = etToPort.text.toString().toIntOrNull() ?: 65535
+                if (ip.isEmpty()) {
+                    Toast.makeText(this@MainActivity, "PC IP dalein", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                cancelFlag.set(false)
+                resultsBox.removeAllViews()
+                progBar.visibility = View.VISIBLE
+                progBar.progress = 0
+                tvScanInfo.text = "Scanning $ip ports $p1..$p2..."
+                LanScanner.scanAllPortsOnHost(
+                    hostIp = ip,
+                    startPort = p1,
+                    endPort = p2,
+                    cancelFlag = cancelFlag,
+                    onFound = { item ->
+                        runOnUiThread { sfx.playConnected(); addFoundItemRow(item) }
+                    },
+                    onProgress = { done, total ->
+                        runOnUiThread {
+                            progBar.progress = ((done * 100) / total.coerceAtLeast(1))
+                            tvScanInfo.text = "Scanning $ip... $done / $total ports"
+                        }
+                    },
+                    onFinished = { list ->
+                        runOnUiThread {
+                            progBar.visibility = View.GONE
+                            tvScanInfo.text = "Done! Found ${list.size} open port(s) on $ip."
+                        }
+                    }
+                )
+            }
+        }
+
+        val btnStopScan = AppCompatButton(this).apply {
+            text = "Stop Scan"
+            setTextColor(Color.parseColor("#FCA5A5"))
+            textSize = 11.5f
+            isAllCaps = false
+            minHeight = dp(36)
+            setBackgroundResource(R.drawable.bg_btn_outline)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+            setOnClickListener {
+                cancelFlag.set(true)
+                sfx.playWebZip()
+                progBar.visibility = View.GONE
+                tvScanInfo.text = "Scan stopped."
+            }
+        }
+
+        box.addView(btnScanWifiAll)
+        box.addView(TextView(this).apply {
+            text = "FULL PORT SCANNER (1–65535)"
+            setTextColor(Color.parseColor("#FACC15"))
+            textSize = 11.5f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(14), 0, dp(4))
+        })
+        box.addView(etTargetIp)
+        box.addView(portRangeRow)
+        box.addView(btnScanFullPorts)
+        box.addView(btnStopScan)
+        box.addView(progBar)
+        box.addView(tvScanInfo)
+        box.addView(resultsBox)
+        scroll.addView(box)
+
+        scanDialog = AlertDialog.Builder(this)
+            .setTitle("Wi-Fi Server & Port Scanner")
+            .setView(scroll)
+            .setNegativeButton("Close") { _, _ -> cancelFlag.set(true); sfx.playWebZip() }
+            .create()
+        scanDialog.setOnDismissListener { cancelFlag.set(true) }
+        scanDialog.show()
     }
 
-    // =========================================================================
-    // SIDE MENU SAVED SERVER LIST
-    // =========================================================================
+    private fun openRemotePcLauncher() {
+        val host = activeServer?.let { ServerStorage.extractHost(it.url) }?.ifEmpty { storage.remoteAgentHost } ?: storage.remoteAgentHost
+        RemotePcLauncher.showLauncherDialog(this, storage, sfx, theme, host) {
+            activeServer?.let { loadServer(it, resetAutoScan = true) }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // FULL THEME & COLOR CUSTOMIZER DIALOG
+    // -------------------------------------------------------------------------
+    private fun showThemeCustomizerDialog() {
+        sfx.playSpiderSense()
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val scroll = ScrollView(this).apply { setBackgroundColor(theme.bgColor()) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(16))
+        }
+
+        box.addView(TextView(this).apply {
+            text = "SPIDER-MAN THEME PRESETS"
+            setTextColor(theme.accentColor())
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, 0, 0, dp(8))
+        })
+
+        lateinit var dialog: AlertDialog
+        for (preset in theme.presets) {
+            val b = AppCompatButton(this).apply {
+                text = preset.name
+                setTextColor(Color.WHITE)
+                textSize = 12.5f
+                setTypeface(null, Typeface.BOLD)
+                isAllCaps = false
+                minHeight = dp(42)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.parseColor(preset.primaryHex), Color.parseColor(preset.secondaryHex))
+                ).apply { cornerRadius = dp(12).toFloat() }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(7) }
+                setOnClickListener {
+                    spideyClickFx(it); sfx.playConnected()
+                    theme.applyPreset(preset)
+                    applyCurrentTheme()
+                    Toast.makeText(this@MainActivity, "Theme Applied: ${preset.name}", Toast.LENGTH_SHORT).show()
+                    dialog.dismiss()
+                }
+            }
+            box.addView(b)
+        }
+
+        box.addView(TextView(this).apply {
+            text = "CUSTOM HEX COLORS"
+            setTextColor(Color.parseColor("#FACC15"))
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(10), 0, dp(4))
+        })
+
+        val etPri = EditText(this).apply { hint = "Primary Hex (e.g. #E50914)"; setText(theme.primaryHex); setTextColor(Color.WHITE) }
+        val etSec = EditText(this).apply { hint = "Secondary Hex (e.g. #1D4ED8)"; setText(theme.secondaryHex); setTextColor(Color.WHITE) }
+        val etAcc = EditText(this).apply { hint = "Accent Hex (e.g. #38BDF8)"; setText(theme.accentHex); setTextColor(Color.WHITE) }
+        val etBg  = EditText(this).apply { hint = "Background Hex (e.g. #070B14)"; setText(theme.bgHex); setTextColor(Color.WHITE) }
+
+        box.addView(etPri); box.addView(etSec); box.addView(etAcc); box.addView(etBg)
+        scroll.addView(box)
+
+        dialog = AlertDialog.Builder(this)
+            .setTitle("Theme & Color Customizer")
+            .setView(scroll)
+            .setPositiveButton("Apply Custom Colors") { _, _ ->
+                theme.primaryHex = etPri.text.toString()
+                theme.secondaryHex = etSec.text.toString()
+                theme.accentHex = etAcc.text.toString()
+                theme.bgHex = etBg.text.toString()
+                applyCurrentTheme()
+                sfx.playConnected()
+                Toast.makeText(this, "Custom Theme Applied!", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Close", null)
+            .create()
+        dialog.show()
+    }
+
+    // -------------------------------------------------------------------------
+    // SIDE MENU SERVER LIST
+    // -------------------------------------------------------------------------
     private var cachedDrawerItems: MutableList<ServerEntry> = mutableListOf()
 
     private fun renderDrawerServers() {
         cachedDrawerItems = storage.getAll()
         val defId = storage.getDefaultServerId()
+        val d = resources.displayMetrics.density
         drawerServerList.removeAllViews()
 
         if (cachedDrawerItems.isEmpty()) {
             drawerServerList.addView(TextView(this).apply {
-                text = "Koi server saved nahi hai. '+ ADD' ya 'Discover All Wi-Fi Servers' dabao."
+                text = "Koi server saved nahi hai. Upar '+ ADD' ya 'Scan All Wi-Fi Servers' dabao."
                 setTextColor(Color.parseColor("#94A3B8"))
                 textSize = 12f
                 setPadding(6, 10, 6, 10)
@@ -873,14 +1098,17 @@ class MainActivity : AppCompatActivity() {
             val tvDef = card.findViewById<TextView>(R.id.tvDefaultBadge)
             val tvUrl = card.findViewById<TextView>(R.id.tvSrvUrl)
             val tvPing = card.findViewById<TextView>(R.id.tvPingStatus)
-            val btnOpen = card.findViewById<Button>(R.id.btnConnect)
-            val btnDef = card.findViewById<Button>(R.id.btnSetDefault)
-            val btnEdit = card.findViewById<Button>(R.id.btnEditSrv)
-            val btnDel = card.findViewById<Button>(R.id.btnDelSrv)
+            val btnOpen = card.findViewById<AppCompatButton>(R.id.btnConnect)
+            val btnDef = card.findViewById<AppCompatButton>(R.id.btnSetDefault)
+            val btnEdit = card.findViewById<AppCompatButton>(R.id.btnEditSrv)
+            val btnDel = card.findViewById<AppCompatButton>(R.id.btnDelSrv)
 
             tvName.text = srv.name
             tvUrl.text = srv.url
+            tvUrl.setTextColor(theme.accentColor())
             tvPing.text = srv.pingStatus
+            btnOpen.background = theme.makePrimaryButtonDrawable(10f, d)
+
             val isDef = (srv.id == defId)
             tvDef.visibility = if (isDef) View.VISIBLE else View.GONE
             btnDef.alpha = if (isDef) 0.45f else 1f
@@ -895,12 +1123,12 @@ class MainActivity : AppCompatActivity() {
             if (bg is GradientDrawable) bg.setColor(dotColor) else dot.setBackgroundColor(dotColor)
 
             btnOpen.setOnClickListener {
-                haptic(it); sfx.playWebShoot()
+                spideyClickFx(it); sfx.playWebShoot()
                 drawerLayout.closeDrawers()
                 loadServer(srv, resetAutoScan = true)
             }
             btnDef.setOnClickListener {
-                haptic(it); sfx.playConnected()
+                spideyClickFx(it); sfx.playConnected()
                 withPinGuard {
                     storage.setDefaultServerId(srv.id)
                     renderDrawerServers()
@@ -908,11 +1136,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             btnEdit.setOnClickListener {
-                haptic(it); sfx.playWebShoot()
+                spideyClickFx(it); sfx.playWebShoot()
                 withPinGuard { showAddEditServerDialog(srv) }
             }
             btnDel.setOnClickListener {
-                haptic(it); sfx.playWebZip()
+                spideyClickFx(it); sfx.playWebZip()
                 withPinGuard {
                     AlertDialog.Builder(this)
                         .setTitle("Delete Server?")
@@ -978,8 +1206,7 @@ class MainActivity : AppCompatActivity() {
             inputType = InputType.TYPE_TEXT_VARIATION_URI
             setText(existing?.url ?: "http://192.168.1.6:${storage.autoScanPort}")
         }
-        box.addView(etName)
-        box.addView(etUrl)
+        box.addView(etName); box.addView(etUrl)
 
         AlertDialog.Builder(this)
             .setTitle(if (existing == null) "Add New Server" else "Edit Server")
@@ -999,34 +1226,30 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    // =========================================================================
-    // APP SETTINGS DIALOG
-    // =========================================================================
     private fun showAppSettingsDialog() {
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply { setBackgroundColor(theme.bgColor()) }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(40, 24, 40, 20)
-            setBackgroundColor(Color.parseColor("#0D1528"))
         }
 
         fun addSwitch(label: String, initial: Boolean, onToggle: (Boolean) -> Unit) {
-            val sw = Switch(this).apply {
+            box.addView(Switch(this).apply {
                 text = label
                 isChecked = initial
                 setTextColor(Color.WHITE)
                 textSize = 13.5f
-                setPadding(0, 12, 0, 12)
+                setPadding(0, 14, 0, 14)
                 setOnCheckedChangeListener { _, checked -> onToggle(checked) }
-            }
-            box.addView(sw)
+            })
         }
 
         addSwitch("Auto-Scan & Connect IP on Same Wi-Fi", storage.autoFindIpOnFail) { storage.autoFindIpOnFail = it }
         addSwitch("Spider-Man Sound Effects (SFX)", sfx.isEnabled) {
-            sfx.isEnabled = it
-            syncSoundIcon()
-            if (it) sfx.playSpiderSense()
+            sfx.isEnabled = it; syncSoundIcon(); if (it) sfx.playSpiderSense()
+        }
+        addSwitch("Launch Voice ('SJ App Powered By Junaid')", sfx.voiceGreetingEnabled) {
+            sfx.voiceGreetingEnabled = it; if (it) sfx.speakGreeting()
         }
         addSwitch("Keep Screen Always On", storage.keepScreenOn) {
             storage.keepScreenOn = it
@@ -1034,49 +1257,42 @@ class MainActivity : AppCompatActivity() {
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         addSwitch("Pull-to-Refresh Swipe", storage.pullToRefresh) {
-            storage.pullToRefresh = it
-            swipeRefresh.isEnabled = it
+            storage.pullToRefresh = it; swipeRefresh.isEnabled = it
         }
         addSwitch("Settings PIN Lock", storage.settingsPinEnabled) { storage.settingsPinEnabled = it }
 
-        val etMultiPorts = EditText(this).apply {
-            setText(storage.multiScanPorts)
-            setTextColor(Color.WHITE)
-        }
-        val etStarterPort = EditText(this).apply {
+        val etPort = EditText(this).apply {
+            hint = "Auto-Scan Port (e.g. 7620)"
             inputType = InputType.TYPE_CLASS_NUMBER
-            setText(storage.remoteStarterPort.toString())
+            setText(storage.autoScanPort.toString())
             setTextColor(Color.WHITE)
         }
         val etPin = EditText(this).apply {
+            hint = "Settings PIN (e.g. 7620)"
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(storage.settingsPin)
             setTextColor(Color.WHITE)
         }
 
-        fun addLabel(t: String) {
-            box.addView(TextView(this).apply {
-                text = t; setTextColor(Color.parseColor("#38BDF8")); textSize = 11.5f; setPadding(0, 12, 0, 2)
-            })
-        }
-        addLabel("Multi-Port Scanner Ports (comma separated):")
-        box.addView(etMultiPorts)
-        addLabel("PC Remote Starter Port (default 7621):")
-        box.addView(etStarterPort)
-        addLabel("Settings & Remote Starter PIN:")
-        box.addView(etPin)
-
-        val btnClearCache = Button(this).apply {
+        val btnClearCache = AppCompatButton(this).apply {
             text = "Clear App Web Cache"
             setTextColor(Color.parseColor("#FCA5A5"))
+            isAllCaps = false
             setBackgroundResource(R.drawable.bg_btn_outline)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 108).apply { topMargin = 18 }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 20 }
             setOnClickListener {
-                sfx.playWebZip()
+                spideyClickFx(it); sfx.playWebZip()
                 webView.clearCache(true)
                 Toast.makeText(this@MainActivity, "Cache Cleared!", Toast.LENGTH_SHORT).show()
             }
         }
+
+        box.addView(TextView(this).apply { text = "Auto-Scan Port:"; setTextColor(theme.accentColor()); textSize = 11.5f; setPadding(0, 14, 0, 2) })
+        box.addView(etPort)
+        box.addView(TextView(this).apply { text = "Settings PIN:"; setTextColor(theme.accentColor()); textSize = 11.5f; setPadding(0, 10, 0, 2) })
+        box.addView(etPin)
         box.addView(btnClearCache)
         scroll.addView(box)
 
@@ -1084,11 +1300,9 @@ class MainActivity : AppCompatActivity() {
             .setTitle("SJ's Server Settings")
             .setView(scroll)
             .setPositiveButton("Save") { _, _ ->
-                val mp = etMultiPorts.text.toString().trim()
-                if (mp.isNotEmpty()) storage.multiScanPorts = mp
-                etStarterPort.text.toString().toIntOrNull()?.let { if (it in 1..65535) storage.remoteStarterPort = it }
+                etPort.text.toString().toIntOrNull()?.let { if (it in 1..65535) storage.autoScanPort = it }
                 val np = etPin.text.toString().trim()
-                if (np.isNotEmpty()) { storage.settingsPin = np; storage.remoteStarterPin = np }
+                if (np.isNotEmpty()) storage.settingsPin = np
                 sfx.playConnected()
                 Toast.makeText(this, "Settings Saved!", Toast.LENGTH_SHORT).show()
             }
@@ -1099,23 +1313,21 @@ class MainActivity : AppCompatActivity() {
     private fun showOfflineToolsQuickPicker() {
         sfx.playWebShoot()
         val opts = arrayOf(
-            "Discover All Wi-Fi Servers (Multi-Port)",
-            "Remote Start PC Server (.ps1)",
+            "Collection (Daily Sales & Cash Tally)",
             "GST & Bill Discount Calculator",
             "Offline Quick Notes & Checklist",
             "Offline Saved PDFs & Downloads",
-            "Wi-Fi IP & Port Diagnostics"
+            "Wi-Fi Server & Port Scanner (1–65535)"
         )
         AlertDialog.Builder(this)
-            .setTitle("SJ's Server Tools")
+            .setTitle("Offline Tools (No Server Needed)")
             .setItems(opts) { _, which ->
                 when (which) {
-                    0 -> showMultiPortDiscoveryDialog()
-                    1 -> showRemotePcStarterDialog()
-                    2 -> OfflineTools.showGstCalculator(this, sfx)
-                    3 -> OfflineTools.showOfflineNotes(this, sfx)
-                    4 -> OfflineTools.showOfflineDownloads(this, sfx)
-                    5 -> OfflineTools.showNetworkDiagnostics(this, storage, sfx) { showMultiPortDiscoveryDialog() }
+                    0 -> CollectionManager.showCollectionDialog(this, sfx, theme, null)
+                    1 -> OfflineTools.showGstCalculator(this, sfx, theme)
+                    2 -> OfflineTools.showOfflineNotes(this, sfx, theme)
+                    3 -> OfflineTools.showOfflineDownloads(this, sfx)
+                    4 -> showNetworkAndPortScannerDialog()
                 }
             }
             .setNegativeButton("Close", null)
@@ -1148,37 +1360,22 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
-                    sfx.playWebZip(); drawerLayout.closeDrawers()
+                    sfx.playWebZip()
+                    drawerLayout.closeDrawers()
                 } else if (webView.canGoBack()) {
                     webView.goBack()
                 } else {
                     val now = System.currentTimeMillis()
-                    if (now - lastBackPressed < 1800) finish()
-                    else {
+                    if (now - lastBackPressed < 1800) {
+                        finish()
+                    } else {
                         lastBackPressed = now
-                        Toast.makeText(this@MainActivity, "Exit karne ke liye ek baar aur Back dabayein", Toast.LENGTH_SHORT).show()
+                        sfx.playWebZip()
+                        Toast.makeText(this@MainActivity, "Exit karne ke liye dobara Back dabayein", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
         })
-    }
-
-    private fun registerWifiAutoReconnect() {
-        if (!AppConfig.AUTO_RECONNECT_ON_WIFI) return
-        try {
-            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            val cb = object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) {
-                    runOnUiThread {
-                        if (offlineOverlay.visibility == View.VISIBLE) {
-                            activeServer?.let { loadServer(it, resetAutoScan = true) }
-                        }
-                    }
-                }
-            }
-            cm.registerDefaultNetworkCallback(cb)
-            networkCallback = cb
-        } catch (_: Exception) { }
     }
 
     override fun onDestroy() {
@@ -1188,10 +1385,18 @@ class MainActivity : AppCompatActivity() {
                 cm.unregisterNetworkCallback(it)
             }
         } catch (_: Exception) { }
+        sfx.shutdown()
         super.onDestroy()
     }
 
-    private fun haptic(v: View) {
-        if (AppConfig.HAPTIC_FEEDBACK_ENABLED) v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+    // Spider-Man button click pulse animation + haptic!
+    private fun spideyClickFx(v: View) {
+        if (AppConfig.HAPTIC_FEEDBACK_ENABLED) {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        }
+        v.animate().scaleX(0.93f).scaleY(0.93f).setDuration(75).withEndAction {
+            v.animate().scaleX(1f).scaleY(1f).setDuration(120)
+                .setInterpolator(OvershootInterpolator(2.0f)).start()
+        }.start()
     }
 }

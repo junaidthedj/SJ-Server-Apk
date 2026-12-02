@@ -2,21 +2,18 @@ package com.sjserver.app
 
 import android.content.Context
 import android.net.wifi.WifiManager
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 data class DiscoveredServer(
     val ip: String,
     val port: Int,
     val url: String,
-    val title: String,
-    val pingMs: Long
+    val latencyMs: Long
 )
 
 object LanScanner {
@@ -39,124 +36,123 @@ object LanScanner {
         } catch (_: Exception) { null }
     }
 
-    fun pingUrl(urlStr: String, timeoutMs: Int = 950): Pair<Boolean, Long> {
+    fun pingUrl(urlStr: String, timeoutMs: Int = 900): Pair<Boolean, Long> {
         return try {
-            val cleaned = urlStr.replace("http://", "", true).replace("https://", "", true).substringBefore("/")
-            val host = cleaned.substringBefore(":")
-            val port = if (cleaned.contains(":")) {
-                cleaned.substringAfter(":").toIntOrNull() ?: AppConfig.AUTO_SCAN_PORT
-            } else {
-                if (urlStr.startsWith("https://", true)) 443 else 80
-            }
+            val host = ServerStorage.extractHost(urlStr)
+            val port = ServerStorage.extractPort(urlStr, if (urlStr.startsWith("https://", true)) 443 else 80)
             val t0 = System.currentTimeMillis()
-            Socket().use { sock ->
-                sock.connect(InetSocketAddress(host, port), timeoutMs)
-            }
+            Socket().use { sock -> sock.connect(InetSocketAddress(host, port), timeoutMs) }
             true to (System.currentTimeMillis() - t0)
         } catch (_: Exception) {
             false to -1L
         }
     }
 
-    private fun probeHttpTitle(ip: String, port: Int): String {
-        return try {
-            val conn = (URL("http://$ip:$port/").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 450
-                readTimeout = 450
-                requestMethod = "GET"
-            }
-            val code = conn.responseCode
-            val stream = if (code in 200..399) conn.inputStream else conn.errorStream
-            val text = if (stream != null) {
-                val buf = CharArray(1200)
-                val r = BufferedReader(InputStreamReader(stream)).read(buf)
-                if (r > 0) String(buf, 0, r) else ""
-            } else ""
-            conn.disconnect()
-            val m = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(text)
-            val title = m?.groupValues?.getOrNull(1)?.replace(Regex("\\s+"), " ")?.trim()
-            if (!title.isNullOrEmpty()) title else "Active Server (HTTP $code)"
-        } catch (_: Exception) {
-            "Active TCP Server"
-        }
-    }
-
+    // Fast single-port scan across same Wi-Fi subnet
     fun scanSubnetForPort(context: Context, port: Int, onDone: (List<String>) -> Unit) {
-        scanMultiPortServers(context, listOf(port)) { list ->
-            onDone(list.map { it.url })
-        }
-    }
-
-    /**
-     * Scans ALL IPs (1..254) on the SAME Wi-Fi across MULTIPLE ports in parallel!
-     * Returns every active server with its IP, Port, HTTP Title & Ping ms.
-     */
-    fun scanMultiPortServers(
-        context: Context,
-        ports: List<Int>,
-        onDone: (List<DiscoveredServer>) -> Unit
-    ) {
         Thread {
-            val found = mutableListOf<DiscoveredServer>()
+            val found = mutableListOf<String>()
             val prefix = getSubnetPrefix(context)
-            if (prefix != null && ports.isNotEmpty()) {
-                val pool = Executors.newFixedThreadPool(72)
+            if (prefix != null) {
+                val pool = Executors.newFixedThreadPool(64)
                 for (last in 1..254) {
                     val ip = prefix + last
-                    for (port in ports) {
-                        pool.execute {
-                            try {
-                                val t0 = System.currentTimeMillis()
-                                Socket().use { s ->
-                                    s.connect(InetSocketAddress(ip, port), 240)
-                                }
-                                val ms = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
-                                val title = probeHttpTitle(ip, port)
-                                synchronized(found) {
-                                    found.add(DiscoveredServer(ip, port, "http://$ip:$port", title, ms))
-                                }
-                            } catch (_: Exception) { }
-                        }
+                    pool.execute {
+                        try {
+                            Socket().use { s -> s.connect(InetSocketAddress(ip, port), 240) }
+                            synchronized(found) { found.add("http://$ip:$port") }
+                        } catch (_: Exception) { }
                     }
                 }
                 pool.shutdown()
-                try {
-                    pool.awaitTermination(8, TimeUnit.SECONDS)
-                } catch (_: Exception) { }
+                try { pool.awaitTermination(5, TimeUnit.SECONDS) } catch (_: Exception) { }
             }
-            found.sortWith(compareBy<DiscoveredServer> { it.port != AppConfig.AUTO_SCAN_PORT }.thenBy { it.ip }.thenBy { it.port })
             onDone(found)
         }.start()
     }
 
-    /**
-     * Sends Start / Restart / Stop / Status command to PC's SJ_Remote_Starter.ps1 (default port 7621).
-     */
-    fun sendRemoteStarterCommand(
-        hostIp: String,
-        starterPort: Int,
-        action: String,
-        pin: String,
-        onResult: (Boolean, String) -> Unit
+    // Multi-Port Wi-Fi Server Discovery (Finds ALL active servers across multiple ports on same Wi-Fi!)
+    fun scanWifiAllServers(
+        context: Context,
+        ports: IntArray,
+        cancelFlag: AtomicBoolean,
+        onFound: (DiscoveredServer) -> Unit,
+        onProgress: (done: Int, total: Int) -> Unit,
+        onFinished: (List<DiscoveredServer>) -> Unit
     ) {
         Thread {
-            try {
-                val url = URL("http://$hostIp:$starterPort/$action?pin=$pin")
-                val conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 2500
-                    readTimeout = 4000
-                    doOutput = true
-                }
-                conn.outputStream.use { it.write(ByteArray(0)) }
-                val code = conn.responseCode
-                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val body = stream?.bufferedReader()?.use { it.readText() }?.trim() ?: ""
-                conn.disconnect()
-                onResult(code in 200..299, body.ifEmpty { "HTTP $code" })
-            } catch (e: Exception) {
-                onResult(false, e.message ?: "PC Remote Starter not reachable")
+            val results = mutableListOf<DiscoveredServer>()
+            val prefix = getSubnetPrefix(context)
+            if (prefix == null) {
+                onFinished(results)
+                return@Thread
             }
+            val totalTasks = 254 * ports.size
+            val doneCount = AtomicInteger(0)
+            val pool = Executors.newFixedThreadPool(96)
+
+            for (port in ports) {
+                for (last in 1..254) {
+                    val ip = prefix + last
+                    pool.execute {
+                        if (!cancelFlag.get()) {
+                            try {
+                                val t0 = System.currentTimeMillis()
+                                Socket().use { s -> s.connect(InetSocketAddress(ip, port), 180) }
+                                val ms = System.currentTimeMillis() - t0
+                                val item = DiscoveredServer(ip, port, "http://$ip:$port", ms)
+                                synchronized(results) { results.add(item) }
+                                onFound(item)
+                            } catch (_: Exception) { }
+                        }
+                        val d = doneCount.incrementAndGet()
+                        if (d % 40 == 0 || d == totalTasks) onProgress(d, totalTasks)
+                    }
+                }
+            }
+            pool.shutdown()
+            try { pool.awaitTermination(20, TimeUnit.SECONDS) } catch (_: Exception) { }
+            onFinished(results.sortedWith(compareBy({ it.ip }, { it.port })))
+        }.start()
+    }
+
+    // Full Port Range Scanner (1 to 65535 on any PC IP — live discovery + cancel!)
+    fun scanAllPortsOnHost(
+        hostIp: String,
+        startPort: Int,
+        endPort: Int,
+        cancelFlag: AtomicBoolean,
+        onFound: (DiscoveredServer) -> Unit,
+        onProgress: (done: Int, total: Int) -> Unit,
+        onFinished: (List<DiscoveredServer>) -> Unit
+    ) {
+        Thread {
+            val sPort = startPort.coerceIn(1, 65535)
+            val ePort = endPort.coerceIn(sPort, 65535)
+            val total = (ePort - sPort) + 1
+            val done = AtomicInteger(0)
+            val results = mutableListOf<DiscoveredServer>()
+            val pool = Executors.newFixedThreadPool(140)
+
+            for (p in sPort..ePort) {
+                pool.execute {
+                    if (!cancelFlag.get()) {
+                        try {
+                            val t0 = System.currentTimeMillis()
+                            Socket().use { s -> s.connect(InetSocketAddress(hostIp, p), 140) }
+                            val ms = System.currentTimeMillis() - t0
+                            val item = DiscoveredServer(hostIp, p, "http://$hostIp:$p", ms)
+                            synchronized(results) { results.add(item) }
+                            onFound(item)
+                        } catch (_: Exception) { }
+                    }
+                    val d = done.incrementAndGet()
+                    if (d % 250 == 0 || d == total) onProgress(d, total)
+                }
+            }
+            pool.shutdown()
+            try { pool.awaitTermination(5, TimeUnit.MINUTES) } catch (_: Exception) { }
+            onFinished(results.sortedBy { it.port })
         }.start()
     }
 }

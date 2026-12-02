@@ -47,17 +47,21 @@ class ServerStorage(context: Context) {
         get() = prefs.getInt("auto_scan_port", AppConfig.AUTO_SCAN_PORT)
         set(v) = prefs.edit().putInt("auto_scan_port", v).apply()
 
-    var multiScanPorts: String
-        get() = prefs.getString("multi_scan_ports", AppConfig.DEFAULT_SCAN_PORTS) ?: AppConfig.DEFAULT_SCAN_PORTS
-        set(v) = prefs.edit().putString("multi_scan_ports", v).apply()
+    var remoteAgentHost: String
+        get() = prefs.getString("agent_host", "192.168.1.6") ?: "192.168.1.6"
+        set(v) = prefs.edit().putString("agent_host", v.trim()).apply()
 
-    var remoteStarterPort: Int
-        get() = prefs.getInt("remote_starter_port", AppConfig.REMOTE_STARTER_PORT)
-        set(v) = prefs.edit().putInt("remote_starter_port", v).apply()
+    var remoteAgentPort: Int
+        get() = prefs.getInt("agent_port", AppConfig.REMOTE_AGENT_PORT)
+        set(v) = prefs.edit().putInt("agent_port", v).apply()
 
-    var remoteStarterPin: String
-        get() = prefs.getString("remote_starter_pin", AppConfig.REMOTE_STARTER_PIN) ?: AppConfig.REMOTE_STARTER_PIN
-        set(v) = prefs.edit().putString("remote_starter_pin", v).apply()
+    var remoteAgentPin: String
+        get() = prefs.getString("agent_pin", AppConfig.REMOTE_AGENT_PIN) ?: AppConfig.REMOTE_AGENT_PIN
+        set(v) = prefs.edit().putString("agent_pin", v.trim()).apply()
+
+    var remoteScriptFolder: String
+        get() = prefs.getString("agent_folder", AppConfig.DEFAULT_PC_SCRIPT_FOLDER) ?: AppConfig.DEFAULT_PC_SCRIPT_FOLDER
+        set(v) = prefs.edit().putString("agent_folder", v.trim()).apply()
 
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keep_screen_on", AppConfig.KEEP_SCREEN_ON_DEFAULT)
@@ -107,10 +111,7 @@ class ServerStorage(context: Context) {
     }
 
     fun getDefaultServerId(): String = prefs.getString("default_server_id", "") ?: ""
-
-    fun setDefaultServerId(id: String) {
-        prefs.edit().putString("default_server_id", id).apply()
-    }
+    fun setDefaultServerId(id: String) = prefs.edit().putString("default_server_id", id).apply()
 
     fun getDefaultServer(): ServerEntry? {
         val all = getAll()
@@ -164,12 +165,11 @@ class ServerStorage(context: Context) {
         }
 
         fun extractHost(urlStr: String): String {
-            return try {
-                urlStr.replace("http://", "", true)
-                    .replace("https://", "", true)
-                    .substringBefore("/")
-                    .substringBefore(":")
-            } catch (_: Exception) { "" }
+            return urlStr.replace("http://", "", true)
+                .replace("https://", "", true)
+                .substringBefore("/")
+                .substringBefore(":")
+                .trim()
         }
 
         fun extractPort(urlStr: String, fallback: Int): Int {
@@ -177,16 +177,6 @@ class ServerStorage(context: Context) {
                 val cleaned = urlStr.replace("http://", "", true).replace("https://", "", true).substringBefore("/")
                 if (cleaned.contains(":")) cleaned.substringAfter(":").toIntOrNull() ?: fallback else fallback
             } catch (_: Exception) { fallback }
-        }
-
-        fun parsePortList(csv: String): List<Int> {
-            val res = mutableListOf<Int>()
-            for (part in csv.split(",", " ", ";")) {
-                val p = part.trim().toIntOrNull()
-                if (p != null && p in 1..65535 && !res.contains(p)) res.add(p)
-            }
-            if (res.isEmpty()) res.add(AppConfig.AUTO_SCAN_PORT)
-            return res
         }
     }
 }

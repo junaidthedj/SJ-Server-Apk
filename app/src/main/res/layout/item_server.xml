@@ -2,10 +2,10 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="8dp"
+    android:layout_marginBottom="10dp"
     android:background="@drawable/bg_server_card"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="11dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -52,7 +52,7 @@
         android:id="@+id/tvSrvUrl"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="3dp"
         android:ellipsize="end"
         android:maxLines="1"
         android:text="http://192.168.1.6:7620"
@@ -63,63 +63,97 @@
         android:id="@+id/tvPingStatus"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="1dp"
+        android:layout_marginTop="2dp"
         android:text="Tap Ping All"
         android:textColor="@color/sj_muted"
-        android:textSize="10sp" />
+        android:textSize="10.5sp" />
 
+    <!-- AppCompatButton with zero Material3 inset -> ZERO TEXT CLIPPING! -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
+        android:layout_marginTop="9dp"
         android:orientation="horizontal">
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnConnect"
             android:layout_width="0dp"
-            android:layout_height="30dp"
-            android:layout_weight="1.1"
-            android:layout_marginEnd="3dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="4dp"
+            android:minHeight="34dp"
+            android:minWidth="0dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:includeFontPadding="false"
+            android:maxLines="1"
             android:background="@drawable/bg_btn_primary"
             android:text="Open"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
-            android:textSize="10.5sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnSetDefault"
             android:layout_width="0dp"
-            android:layout_height="30dp"
-            android:layout_weight="1.1"
-            android:layout_marginEnd="3dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1.15"
+            android:layout_marginEnd="4dp"
+            android:minHeight="34dp"
+            android:minWidth="0dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:includeFontPadding="false"
+            android:maxLines="1"
             android:background="@drawable/bg_btn_outline"
             android:text="Default"
             android:textAllCaps="false"
             android:textColor="@color/sj_gold"
-            android:textSize="10.5sp" />
+            android:textSize="11sp"
+            android:textStyle="bold" />
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnEditSrv"
             android:layout_width="0dp"
-            android:layout_height="30dp"
-            android:layout_weight="0.8"
-            android:layout_marginEnd="3dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="0.9"
+            android:layout_marginEnd="4dp"
+            android:minHeight="34dp"
+            android:minWidth="0dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:includeFontPadding="false"
+            android:maxLines="1"
             android:background="@drawable/bg_btn_outline"
             android:text="Edit"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
-            android:textSize="10.5sp" />
+            android:textSize="11sp" />
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnDelSrv"
             android:layout_width="0dp"
-            android:layout_height="30dp"
-            android:layout_weight="0.8"
+            android:layout_height="wrap_content"
+            android:layout_weight="0.85"
+            android:minHeight="34dp"
+            android:minWidth="0dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:includeFontPadding="false"
+            android:maxLines="1"
             android:background="@drawable/bg_btn_outline"
             android:text="Del"
             android:textAllCaps="false"
             android:textColor="#FCA5A5"
-            android:textSize="10.5sp" />
+            android:textSize="11sp" />
     </LinearLayout>
 </LinearLayout>

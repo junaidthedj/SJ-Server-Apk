@@ -1,14 +1,12 @@
 =============================================================
-  SJ'S SERVER ANDROID APP v2.0 PRO — UPDATE & BUILD GUIDE
+  SJ'S SERVER ANDROID APP v3.0 PRO — BUILD & SETUP GUIDE
 =============================================================
   Created & Powered by Junaid
 
-1. PURANE REPO ME HI UPDATE KAREIN (NAYA REPO NAHI BANANA):
-   - Codespaces kholo -> SJ_Server_App_v2.zip upload karo -> Terminal me chalao:
-     rm -rf app .github && unzip -o SJ_Server_App_v2.zip && rm SJ_Server_App_v2.zip && git add . && git commit -m "v2 Pro" && git push
-   - GitHub Actions me "SJ-Server-v2-Pro-APK" download karke install kar lo!
+1. CODESPACES ME PUSH KARNE KA COMMAND:
+   rm -rf app .github PC_Remote_Agent && unzip -o SJ_Server_App_v3_Pro.zip && rm SJ_Server_App_v3_Pro.zip && git add . && git commit -m "v3 Pro" && git push
 
-2. CODE SE CUSTOMIZATION:
-   - File: app/src/main/java/com/sjserver/app/AppConfig.kt
-   - Yahan se app name, Powered by text, default IP, scan port, PIN lock,
-     Biometric lock, colors sab change karke commit kar do — 2 min me naya APK ready!
+2. REMOTE PC SCRIPT LAUNCHER (1-TIME PC SETUP):
+   PC par "PC_Remote_Agent\Install_SJ_PC_Agent_AutoStart.bat" ko Run as Administrator karein.
+   Iske baad phone app ke "Remote PC Script Launcher" se PC ke sabhi .bat / .ps1 / .py scripts
+   list honge aur 1-tap se start ho jayenge!
