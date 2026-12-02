@@ -24,9 +24,6 @@ import java.util.Locale
 
 object OfflineTools {
 
-    // -------------------------------------------------------------------------
-    // 1. OFFLINE GST & BILL DISCOUNT CALCULATOR (Works 100% Offline)
-    // -------------------------------------------------------------------------
     fun showGstCalculator(context: Context, sfx: SpideySoundEngine) {
         sfx.playWebShoot()
         val scroll = ScrollView(context)
@@ -76,23 +73,17 @@ object OfflineTools {
                 val gstAmt = afterDisc * (gstPct / 100.0)
                 val total = afterDisc + gstAmt
                 tvResult.text =
-                    "Base Amount : Rs. ${df.format(base)}
-" +
-                    "Discount ($discPct%) : - Rs. ${df.format(discAmt)}
-" +
-                    "Taxable Amt : Rs. ${df.format(afterDisc)}
-" +
-                    "GST (+$gstPct%) : + Rs. ${df.format(gstAmt)}  (CGST ${gstPct/2}% + SGST ${gstPct/2}%)
-" +
+                    "Base Amount : Rs. ${df.format(base)}\n" +
+                    "Discount ($discPct%) : - Rs. ${df.format(discAmt)}\n" +
+                    "Taxable Amt : Rs. ${df.format(afterDisc)}\n" +
+                    "GST (+$gstPct%) : + Rs. ${df.format(gstAmt)}  (CGST ${gstPct/2}% + SGST ${gstPct/2}%)\n" +
                     "NET BILL TOTAL : Rs. ${df.format(total)}"
             } else {
                 val taxable = afterDisc / (1.0 + gstPct / 100.0)
                 val gstAmt = afterDisc - taxable
                 tvResult.text =
-                    "Inclusive Total : Rs. ${df.format(afterDisc)}
-" +
-                    "Base (Excl. GST) : Rs. ${df.format(taxable)}
-" +
+                    "Inclusive Total : Rs. ${df.format(afterDisc)}\n" +
+                    "Base (Excl. GST) : Rs. ${df.format(taxable)}\n" +
                     "Included GST ($gstPct%) : Rs. ${df.format(gstAmt)}"
             }
         }
@@ -129,9 +120,6 @@ object OfflineTools {
             .show()
     }
 
-    // -------------------------------------------------------------------------
-    // 2. OFFLINE QUICK NOTES & PARTY CHECKLIST (Saved Locally on Phone)
-    // -------------------------------------------------------------------------
     fun showOfflineNotes(context: Context, sfx: SpideySoundEngine) {
         sfx.playWebShoot()
         val prefs = context.getSharedPreferences("sj_offline_notes", Context.MODE_PRIVATE)
@@ -237,9 +225,6 @@ object OfflineTools {
             .show()
     }
 
-    // -------------------------------------------------------------------------
-    // 3. OFFLINE SAVED DOWNLOADS / LEDGER PDFs VIEWER & SHARE
-    // -------------------------------------------------------------------------
     fun showOfflineDownloads(context: Context, sfx: SpideySoundEngine) {
         sfx.playWebShoot()
         val files = mutableListOf<File>()
@@ -265,7 +250,6 @@ object OfflineTools {
                 val f = files[which]
                 sfx.playWebShoot()
                 try {
-                    // Copy to cacheDir/shared_docs so FileProvider always works cleanly
                     if (!cacheShared.exists()) cacheShared.mkdirs()
                     val shareFile = if (f.parentFile == cacheShared) f else {
                         val dst = File(cacheShared, f.name)
@@ -290,19 +274,12 @@ object OfflineTools {
             .show()
     }
 
-    // -------------------------------------------------------------------------
-    // 4. WI-FI NETWORK & PORT DIAGNOSTICS (Works Offline)
-    // -------------------------------------------------------------------------
     fun showNetworkDiagnostics(context: Context, storage: ServerStorage, sfx: SpideySoundEngine, onFoundAdd: (String) -> Unit) {
         sfx.playSpiderSense()
         val myIp = LanScanner.getLocalWifiIp(context)
         val port = storage.autoScanPort
         val tv = TextView(context).apply {
-            text = "Phone Wi-Fi IP : $myIp
-Target Scan Port : $port
-Auto-IP Recovery : ${if (storage.autoFindIpOnFail) "ON" else "OFF"}
-
-Tap 'Scan Subnet Now' to search all PCs on this Wi-Fi."
+            text = "Phone Wi-Fi IP : $myIp\nTarget Scan Port : $port\nAuto-IP Recovery : ${if (storage.autoFindIpOnFail) "ON" else "OFF"}\n\nTap 'Scan Subnet Now' to search all PCs on this Wi-Fi."
             setTextColor(Color.WHITE)
             setPadding(44, 28, 44, 20)
             textSize = 13.5f
@@ -329,9 +306,6 @@ Tap 'Scan Subnet Now' to search all PCs on this Wi-Fi."
             .show()
     }
 
-    // -------------------------------------------------------------------------
-    // 5. ABOUT SJ'S SERVER & COMPLETE FEATURES GUIDE
-    // -------------------------------------------------------------------------
     fun showAboutDialog(context: Context, sfx: SpideySoundEngine) {
         sfx.playSpiderSense()
         val scroll = ScrollView(context)
@@ -366,47 +340,23 @@ Tap 'Scan Subnet Now' to search all PCs on this Wi-Fi."
             textSize = 12.8f
             setLineSpacing(6f, 1.0f)
             text =
-                "APP FEATURES OVERVIEW:
-
-" +
-                "1. Multi-Server Side Menu Bar
-" +
-                "   Add, Edit, Delete, Switch, aur kisi bhi server ko Default set karne ka full control.
-
-" +
-                "2. Smart Auto-IP Wi-Fi Scanner
-" +
-                "   Agar Wi-Fi par PC ka IP change ho jaye, toh app automatically same Wi-Fi par port scan karke naye IP se connect ho jata hai.
-
-" +
-                "3. Live Server Ping Monitor
-" +
-                "   Har server ka real-time Online/Offline status aur response speed (ms) check karein.
-
-" +
-                "4. Spider-Man Theme Animations & SFX
-" +
-                "   Custom Spider-Man Splash Screen, Web-Shoot, Spider-Sense, Web-Zip aur Connected sound effects (ON/OFF toggle ke saath).
-
-" +
-                "5. Native Camera & Direct PDF Share
-" +
-                "   Bina page reload hue native camera upload aur Ledger PDFs ka 1-tap WhatsApp share.
-
-" +
-                "6. Offline Toolkit (Bina Server Ke Bhi Chale)
-" +
-                "   • GST & Bill Discount Calculator (+GST / -GST)
-" +
-                "   • Offline Quick Notes & Party Checklist
-" +
-                "   • Offline Saved PDFs & Downloads Manager
-" +
-                "   • Wi-Fi IP & Port Diagnostics
-
-" +
-                "7. Security & Code-Level Customization
-" +
+                "APP FEATURES OVERVIEW:\n\n" +
+                "1. Multi-Server Side Menu Bar\n" +
+                "   Add, Edit, Delete, Switch, aur kisi bhi server ko Default set karne ka full control.\n\n" +
+                "2. Smart Auto-IP Wi-Fi Scanner\n" +
+                "   Agar Wi-Fi par PC ka IP change ho jaye, toh app automatically same Wi-Fi par port scan karke naye IP se connect ho jata hai.\n\n" +
+                "3. Live Server Ping Monitor\n" +
+                "   Har server ka real-time Online/Offline status aur response speed (ms) check karein.\n\n" +
+                "4. Spider-Man Theme Animations & SFX\n" +
+                "   Custom Spider-Man Splash Screen, Web-Shoot, Spider-Sense, Web-Zip aur Connected sound effects (ON/OFF toggle ke saath).\n\n" +
+                "5. Native Camera & Direct PDF Share\n" +
+                "   Bina page reload hue native camera upload aur Ledger PDFs ka 1-tap WhatsApp share.\n\n" +
+                "6. Offline Toolkit (Bina Server Ke Bhi Chale)\n" +
+                "   • GST & Bill Discount Calculator (+GST / -GST)\n" +
+                "   • Offline Quick Notes & Party Checklist\n" +
+                "   • Offline Saved PDFs & Downloads Manager\n" +
+                "   • Wi-Fi IP & Port Diagnostics\n\n" +
+                "7. Security & Code-Level Customization\n" +
                 "   Optional Settings PIN Lock, Biometric Lock, Keep Screen On, aur AppConfig.kt se full code customization."
         }
 

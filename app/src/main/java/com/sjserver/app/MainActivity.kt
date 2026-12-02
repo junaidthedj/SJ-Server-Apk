@@ -399,15 +399,11 @@ class MainActivity : AppCompatActivity() {
                     // AUTO-FIND SAME WI-FI IP IF ENABLED!
                     if (storage.autoFindIpOnFail && !autoScanAttemptedForCurrentFail) {
                         autoScanAttemptedForCurrentFail = true
-                        showOfflineScreen("Saved IP reachable nahi hai...
-Same Wi-Fi par automatically naya IP scan ho raha hai (Port ${storage.autoScanPort})...")
+                        showOfflineScreen("Saved IP reachable nahi hai...\nSame Wi-Fi par automatically naya IP scan ho raha hai (Port ${storage.autoScanPort})...")
                         runAutoFindAndConnect(manualTrigger = false)
                     } else {
                         sfx.playError()
-                        showOfflineScreen("Server reachable nahi hai:
-${activeServer?.url ?: ""}
-
-PC par SJ Server.bat chalu hai ya Wi-Fi connected hai, check karein.")
+                        showOfflineScreen("Server reachable nahi hai:\n${activeServer?.url ?: ""}\n\nPC par SJ Server.bat chalu hai ya Wi-Fi connected hai, check karein.")
                     }
                 }
             }
@@ -579,9 +575,7 @@ PC par SJ Server.bat chalu hai ya Wi-Fi connected hai, check karein.")
                     connectToAutoFoundUrl(found.first())
                 } else {
                     sfx.playError()
-                    showOfflineScreen("Same Wi-Fi par Port $port ka koi active SJ Server nahi mila.
-
-PC par SJ Server.bat chalu karein ya Side Menu se manual IP add karein.")
+                    showOfflineScreen("Same Wi-Fi par Port $port ka koi active SJ Server nahi mila.\n\nPC par SJ Server.bat chalu karein ya Side Menu se manual IP add karein.")
                 }
             }
         }
