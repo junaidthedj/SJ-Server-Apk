@@ -1,4 +1,4 @@
-name: Build SJ Server v3 Pro APK
+name: Build SJ Server App Version 4
 
 on:
   push:
@@ -33,10 +33,13 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build Signed Release APK
-        run: gradle assembleRelease --no-daemon
+        run: gradle assembleRelease
 
-      - name: Upload SJ Server v3 Pro APK
+      - name: Rename Output APK
+        run: cp app/build/outputs/apk/release/app-release.apk "SJ_Server_App_Version_4.apk"
+
+      - name: Upload SJ Server App Version 4 APK
         uses: actions/upload-artifact@v4
         with:
-          name: SJ-Server-v3-Pro-APK
-          path: app/build/outputs/apk/release/app-release.apk
+          name: SJ-Server-App-Version-4
+          path: SJ_Server_App_Version_4.apk

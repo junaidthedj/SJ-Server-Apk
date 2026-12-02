@@ -12,34 +12,21 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 class SpideySoundEngine(context: Context) {
-    private val appCtx = context.applicationContext
-    private val prefs = appCtx.getSharedPreferences("sj_app_prefs_v3", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("sj_app_prefs_v4", Context.MODE_PRIVATE)
     private val sampleRate = 22050
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private var pendingGreeting: String? = null
-
-    var isEnabled: Boolean
-        get() = prefs.getBoolean("sfx_enabled", AppConfig.SOUND_EFFECTS_DEFAULT)
-        set(value) = prefs.edit().putBoolean("sfx_enabled", value).apply()
-
-    var voiceGreetingEnabled: Boolean
-        get() = prefs.getBoolean("voice_greeting", AppConfig.VOICE_GREETING_DEFAULT)
-        set(value) = prefs.edit().putBoolean("voice_greeting", value).apply()
+    private var pendingSpeech: String? = null
 
     init {
         try {
-            tts = TextToSpeech(appCtx) { status ->
+            tts = TextToSpeech(context.applicationContext) { status ->
                 if (status == TextToSpeech.SUCCESS) {
                     ttsReady = true
-                    val res = tts?.setLanguage(Locale("en", "IN"))
-                    if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        tts?.setLanguage(Locale.US)
-                    }
-                    tts?.setSpeechRate(0.95f)
-                    tts?.setPitch(1.0f)
-                    pendingGreeting?.let { msg ->
-                        pendingGreeting = null
+                    try { tts?.language = Locale("en", "IN") } catch (_: Exception) { }
+                    tts?.setSpeechRate(0.98f)
+                    pendingSpeech?.let { msg ->
+                        pendingSpeech = null
                         speakNow(msg)
                     }
                 }
@@ -47,38 +34,43 @@ class SpideySoundEngine(context: Context) {
         } catch (_: Exception) { }
     }
 
-    fun speakGreeting(text: String = AppConfig.VOICE_GREETING) {
-        if (!voiceGreetingEnabled) return
-        if (ttsReady) speakNow(text) else pendingGreeting = text
+    var isEnabled: Boolean
+        get() = prefs.getBoolean("sfx_enabled", AppConfig.SOUND_EFFECTS_DEFAULT)
+        set(value) = prefs.edit().putBoolean("sfx_enabled", value).apply()
+
+    var startupVoiceEnabled: Boolean
+        get() = prefs.getBoolean("voice_enabled", AppConfig.STARTUP_VOICE_DEFAULT)
+        set(value) = prefs.edit().putBoolean("voice_enabled", value).apply()
+
+    fun speakStartup(text: String) {
+        if (!startupVoiceEnabled) return
+        if (ttsReady) speakNow(text) else pendingSpeech = text
     }
 
     private fun speakNow(text: String) {
         try {
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "sj_greeting")
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "sj_intro_tts")
         } catch (_: Exception) { }
     }
 
-    fun shutdown() {
-        try {
-            tts?.stop()
-            tts?.shutdown()
-        } catch (_: Exception) { }
+    fun release() {
+        try { tts?.stop(); tts?.shutdown() } catch (_: Exception) { }
     }
 
     fun playWebShoot() {
         if (!isEnabled) return
         playAsync {
-            val dur = 0.18
+            val dur = 0.17
             val n = (sampleRate * dur).toInt()
             val pcm = ShortArray(n)
             var phase = 0.0
             for (i in 0 until n) {
                 val t = i.toDouble() / sampleRate
-                val env = if (t < 0.018) t / 0.018 else exp(-(t - 0.018) * 16.5)
-                val freq = 310.0 + 920.0 * exp(-t * 14.5)
+                val env = if (t < 0.018) t / 0.018 else exp(-(t - 0.018) * 17.0)
+                val freq = 340.0 + 920.0 * exp(-t * 15.0)
                 phase += 2.0 * PI * freq / sampleRate
                 val tone = sin(phase) * 0.45
-                val noise = (Random.nextDouble() * 2.0 - 1.0) * 0.55 * exp(-t * 12.0)
+                val noise = (Random.nextDouble() * 2.0 - 1.0) * 0.55 * exp(-t * 13.0)
                 pcm[i] = ((tone + noise) * env * 22000.0).toInt().coerceIn(-32767, 32767).toShort()
             }
             pcm
@@ -88,7 +80,7 @@ class SpideySoundEngine(context: Context) {
     fun playSpiderSense() {
         if (!isEnabled) return
         playAsync {
-            val dur = 0.36
+            val dur = 0.34
             val n = (sampleRate * dur).toInt()
             val pcm = ShortArray(n)
             for (i in 0 until n) {
@@ -112,8 +104,8 @@ class SpideySoundEngine(context: Context) {
             var phase = 0.0
             for (i in 0 until n) {
                 val t = i.toDouble() / sampleRate
-                val env = exp(-t * 14.0)
-                val freq = 880.0 - 500.0 * (t / dur)
+                val env = exp(-t * 15.0)
+                val freq = 900.0 - 520.0 * (t / dur)
                 phase += 2.0 * PI * freq / sampleRate
                 val s = (sin(phase) * 0.6 + (Random.nextDouble() * 2.0 - 1.0) * 0.25) * env
                 pcm[i] = (s * 18000.0).toInt().coerceIn(-32767, 32767).toShort()
@@ -148,7 +140,7 @@ class SpideySoundEngine(context: Context) {
     fun playError() {
         if (!isEnabled) return
         playAsync {
-            val dur = 0.22
+            val dur = 0.20
             val n = (sampleRate * dur).toInt()
             val pcm = ShortArray(n)
             for (i in 0 until n) {
@@ -183,7 +175,7 @@ class SpideySoundEngine(context: Context) {
                     .build()
                 track.write(pcm, 0, pcm.size)
                 track.play()
-                Thread.sleep(((pcm.size.toDouble() / sampleRate) * 1000).toLong() + 60)
+                Thread.sleep(((pcm.size.toDouble() / sampleRate) * 1000).toLong() + 50)
                 track.stop()
                 track.release()
             } catch (_: Exception) { }

@@ -9,33 +9,20 @@ data class ServerEntry(
     val id: String,
     var name: String,
     var url: String,
-    var pingStatus: String = "Tap Ping All",
+    var pingStatus: String = "Tap PING ALL",
     var isOnline: Boolean? = null
 )
 
 class ServerStorage(context: Context) {
-    private val prefs = context.getSharedPreferences("sj_server_store_v3", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("sj_server_store_v4", Context.MODE_PRIVATE)
 
     init {
-        if (!prefs.contains("initialized_v3")) {
-            val initial = mutableListOf<ServerEntry>()
-            val seen = mutableSetOf<String>()
-
+        if (!prefs.contains("initialized_v4")) {
             val defUrl = normalizeUrl(AppConfig.DEFAULT_SERVER_URL)
             val defId = UUID.randomUUID().toString()
-            initial.add(ServerEntry(defId, AppConfig.DEFAULT_SERVER_NAME, defUrl))
-            seen.add(defUrl)
-
-            for ((n, u) in AppConfig.PRESET_SERVERS) {
-                val nu = normalizeUrl(u)
-                if (nu.isNotEmpty() && !seen.contains(nu)) {
-                    initial.add(ServerEntry(UUID.randomUUID().toString(), n, nu))
-                    seen.add(nu)
-                }
-            }
-            saveAll(initial)
+            saveAll(listOf(ServerEntry(defId, AppConfig.DEFAULT_SERVER_NAME, defUrl)))
             setDefaultServerId(defId)
-            prefs.edit().putBoolean("initialized_v3", true).apply()
+            prefs.edit().putBoolean("initialized_v4", true).apply()
         }
     }
 
@@ -44,24 +31,20 @@ class ServerStorage(context: Context) {
         set(v) = prefs.edit().putBoolean("auto_find_ip", v).apply()
 
     var autoScanPort: Int
-        get() = prefs.getInt("auto_scan_port", AppConfig.AUTO_SCAN_PORT)
+        get() = prefs.getInt("auto_scan_port", AppConfig.DEFAULT_SCAN_PORT)
         set(v) = prefs.edit().putInt("auto_scan_port", v).apply()
 
-    var remoteAgentHost: String
-        get() = prefs.getString("agent_host", "192.168.1.6") ?: "192.168.1.6"
-        set(v) = prefs.edit().putString("agent_host", v.trim()).apply()
-
     var remoteAgentPort: Int
-        get() = prefs.getInt("agent_port", AppConfig.REMOTE_AGENT_PORT)
-        set(v) = prefs.edit().putInt("agent_port", v).apply()
+        get() = prefs.getInt("remote_agent_port", AppConfig.DEFAULT_REMOTE_AGENT_PORT)
+        set(v) = prefs.edit().putInt("remote_agent_port", v).apply()
 
     var remoteAgentPin: String
-        get() = prefs.getString("agent_pin", AppConfig.REMOTE_AGENT_PIN) ?: AppConfig.REMOTE_AGENT_PIN
-        set(v) = prefs.edit().putString("agent_pin", v.trim()).apply()
+        get() = prefs.getString("remote_agent_pin", AppConfig.DEFAULT_REMOTE_PIN) ?: AppConfig.DEFAULT_REMOTE_PIN
+        set(v) = prefs.edit().putString("remote_agent_pin", v).apply()
 
-    var remoteScriptFolder: String
-        get() = prefs.getString("agent_folder", AppConfig.DEFAULT_PC_SCRIPT_FOLDER) ?: AppConfig.DEFAULT_PC_SCRIPT_FOLDER
-        set(v) = prefs.edit().putString("agent_folder", v.trim()).apply()
+    var geminiApiKey: String
+        get() = prefs.getString("gemini_api_key", "") ?: ""
+        set(v) = prefs.edit().putString("gemini_api_key", v.trim()).apply()
 
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keep_screen_on", AppConfig.KEEP_SCREEN_ON_DEFAULT)
@@ -111,7 +94,10 @@ class ServerStorage(context: Context) {
     }
 
     fun getDefaultServerId(): String = prefs.getString("default_server_id", "") ?: ""
-    fun setDefaultServerId(id: String) = prefs.edit().putString("default_server_id", id).apply()
+
+    fun setDefaultServerId(id: String) {
+        prefs.edit().putString("default_server_id", id).apply()
+    }
 
     fun getDefaultServer(): ServerEntry? {
         val all = getAll()
@@ -165,11 +151,12 @@ class ServerStorage(context: Context) {
         }
 
         fun extractHost(urlStr: String): String {
-            return urlStr.replace("http://", "", true)
-                .replace("https://", "", true)
-                .substringBefore("/")
-                .substringBefore(":")
-                .trim()
+            return try {
+                urlStr.replace("http://", "", true)
+                    .replace("https://", "", true)
+                    .substringBefore("/")
+                    .substringBefore(":")
+            } catch (_: Exception) { "192.168.1.76" }
         }
 
         fun extractPort(urlStr: String, fallback: Int): Int {

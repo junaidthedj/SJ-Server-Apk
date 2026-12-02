@@ -4,841 +4,613 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
-import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.widget.AppCompatButton
 import org.json.JSONArray
 import org.json.JSONObject
-import java.text.DecimalFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 
 object CollectionManager {
 
-    private data class LineEntry(var label: String, var amount: Long)
-    private data class NoteEntry(var denom: Long, var count: Long)
+    private const val PREF_NAME = "sj_collection_v4"
+    private val DEFAULT_NOTES = intArrayOf(500, 200, 100, 50, 20, 10)
 
-    private data class SavedCollection(
-        val id: String,
-        var dateTime: String,
-        var sales: MutableList<LineEntry>,
-        var deductions: MutableList<LineEntry>,
-        var notes: MutableList<NoteEntry>,
-        var salesTotal: Long,
-        var netTotal: Long,
-        var cashTotal: Long,
-        var resultText: String
-    )
-
-    private val defaultDenoms = longArrayOf(500L, 200L, 100L, 50L, 20L, 10L)
-    private val df = DecimalFormat("#,##,##0")
+    private data class NamedRow(var name: String, var amount: Long)
+    private data class CashRow(var denom: Int, var count: Long)
 
     fun showCollectionDialog(
         context: Context,
         sfx: SpideySoundEngine,
-        theme: ThemeManager,
-        editingRecordId: String? = null
+        editRecordId: String? = null
     ) {
-        sfx.playWebShoot()
-        val prefs = context.getSharedPreferences("sj_collection_v3", Context.MODE_PRIVATE)
-        val density = context.resources.displayMetrics.density
-        fun dp(v: Int): Int = (v * density).toInt()
+        sfx.playSpiderSense()
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
-        var currentEditId: String? = editingRecordId
-        val salesRows = mutableListOf<LineEntry>()
-        val dedRows = mutableListOf<LineEntry>()
-        val noteRows = mutableListOf<NoteEntry>()
-        var notesEditable = false
+        val sales = mutableListOf<NamedRow>()
+        val deductions = mutableListOf<NamedRow>()
+        val cashRows = mutableListOf<CashRow>()
+
+        var editingId: String? = editRecordId
+        var headerDate = SimpleDateFormat("dd-MM-yy", Locale.US).format(Date())
 
         fun loadDefaults() {
-            currentEditId = null
-            salesRows.clear()
-            salesRows.add(LineEntry("Computer Sale", 0L))
-            salesRows.add(LineEntry("BB Sale", 0L))
-            salesRows.add(LineEntry("BB Sale 2", 0L))
+            sales.clear()
+            sales.add(NamedRow("Computer Sale", 0L))
+            sales.add(NamedRow("BB Sale", 0L))
+            sales.add(NamedRow("BB Sale 2", 0L))
 
-            dedRows.clear()
-            dedRows.add(LineEntry("Kharcha", 0L))
-            dedRows.add(LineEntry("GPay", 0L))
+            deductions.clear()
+            deductions.add(NamedRow("Kharcha", 0L))
+            deductions.add(NamedRow("GPay", 0L))
 
-            noteRows.clear()
-            for (d in defaultDenoms) noteRows.add(NoteEntry(d, 0L))
+            cashRows.clear()
+            for (d in DEFAULT_NOTES) cashRows.add(CashRow(d, 0L))
         }
 
-        fun loadRecordIntoEditor(rec: SavedCollection) {
-            currentEditId = rec.id
-            salesRows.clear(); rec.sales.forEach { salesRows.add(LineEntry(it.label, it.amount)) }
-            dedRows.clear(); rec.deductions.forEach { dedRows.add(LineEntry(it.label, it.amount)) }
-            noteRows.clear(); rec.notes.forEach { noteRows.add(NoteEntry(it.denom, it.count)) }
+        fun loadFromJson(obj: JSONObject) {
+            sales.clear()
+            val sa = obj.optJSONArray("sales") ?: JSONArray()
+            for (i in 0 until sa.length()) {
+                val o = sa.getJSONObject(i)
+                sales.add(NamedRow(o.optString("n", "Sale"), o.optLong("a", 0L)))
+            }
+            deductions.clear()
+            val da = obj.optJSONArray("deductions") ?: JSONArray()
+            for (i in 0 until da.length()) {
+                val o = da.getJSONObject(i)
+                deductions.add(NamedRow(o.optString("n", "Kharcha"), o.optLong("a", 0L)))
+            }
+            cashRows.clear()
+            val ca = obj.optJSONArray("cash") ?: JSONArray()
+            for (i in 0 until ca.length()) {
+                val o = ca.getJSONObject(i)
+                cashRows.add(CashRow(o.optInt("d", 100), o.optLong("c", 0L)))
+            }
+            headerDate = obj.optString("dateOnly", headerDate)
         }
 
-        val allSaved = loadHistory(prefs)
-        val existingRec = if (editingRecordId != null) allSaved.firstOrNull { it.id == editingRecordId } else null
-        if (existingRec != null) loadRecordIntoEditor(existingRec) else loadDefaults()
-
-        val rootScroll = ScrollView(context).apply {
-            setBackgroundColor(theme.bgColor())
+        if (editingId != null) {
+            val hist = loadHistory(prefs)
+            var found: JSONObject? = null
+            for (i in 0 until hist.length()) {
+                val o = hist.getJSONObject(i)
+                if (o.optString("id") == editingId) { found = o; break }
+            }
+            if (found != null) loadFromJson(found) else loadDefaults()
+        } else {
+            loadDefaults()
         }
-        val mainBox = LinearLayout(context).apply {
+
+        val scroll = ScrollView(context)
+        val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(14), dp(14), dp(18))
+            setPadding(30, 22, 30, 24)
+            setBackgroundColor(Color.parseColor("#0B1120"))
         }
 
-        val dateNow = SimpleDateFormat("dd-MM-yyyy  hh:mm a", Locale.US).format(Date())
         val tvHeader = TextView(context).apply {
-            text = if (existingRec != null) "Editing Collection (${existingRec.dateTime})" else "Collection  •  $dateNow"
-            setTextColor(theme.accentColor())
-            textSize = 13.5f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, 0, 0, dp(10))
+            text = "Collection   •   Date: $headerDate" + (if (editingId != null) " (Editing)" else "")
+            setTextColor(Color.parseColor("#38BDF8"))
+            textSize = 15f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(4, 4, 4, 14)
         }
-        mainBox.addView(tvHeader)
 
-        // Containers & Total Views
-        val salesContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        val tvSalesTotal = TextView(context).apply {
+        val salesBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val tvSaleTotal = TextView(context).apply {
             setTextColor(Color.WHITE)
             textSize = 15f
-            setTypeface(null, Typeface.BOLD)
+            setTypeface(null, android.graphics.Typeface.BOLD)
             gravity = Gravity.END
-            setPadding(dp(8), dp(8), dp(8), dp(10))
+            setPadding(8, 10, 8, 10)
         }
 
-        val dedContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val deductBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val tvNetTotal = TextView(context).apply {
             setTextColor(Color.parseColor("#FACC15"))
             textSize = 16f
-            setTypeface(null, Typeface.BOLD)
+            setTypeface(null, android.graphics.Typeface.BOLD)
             gravity = Gravity.END
-            setPadding(dp(8), dp(8), dp(8), dp(12))
+            setPadding(8, 10, 8, 12)
         }
 
-        val notesContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val cashBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val tvCashTotal = TextView(context).apply {
             setTextColor(Color.WHITE)
-            textSize = 16f
-            setTypeface(null, Typeface.BOLD)
+            textSize = 15.5f
+            setTypeface(null, android.graphics.Typeface.BOLD)
             gravity = Gravity.END
-            setPadding(dp(8), dp(8), dp(8), dp(10))
+            setPadding(8, 10, 8, 10)
         }
 
         val tvResultBanner = TextView(context).apply {
-            textSize = 16f
-            setTypeface(null, Typeface.BOLD)
+            textSize = 17f
+            setTypeface(null, android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(6); bottomMargin = dp(12) }
+            setPadding(16, 20, 16, 20)
+            setBackgroundResource(R.drawable.bg_server_card)
         }
 
-        fun makeBannerBg(bgColor: Int): GradientDrawable {
-            return GradientDrawable().apply {
-                setColor(bgColor)
-                cornerRadius = dp(12).toFloat()
-                setStroke(dp(1), Color.parseColor("#66FFFFFF"))
-            }
-        }
+        fun recalcTotals() {
+            var sTot = 0L
+            sales.forEach { sTot += it.amount }
+            var dTot = 0L
+            deductions.forEach { dTot += it.amount }
+            val netCol = sTot - dTot
 
-        var lastSalesTot = 0L
-        var lastNetTot = 0L
-        var lastCashTot = 0L
-        var lastResultStr = "Matched"
+            var cTot = 0L
+            cashRows.forEach { cTot += (it.denom.toLong() * it.count) }
 
-        fun recalculate() {
-            val sTot = salesRows.sumOf { it.amount }
-            val dTot = dedRows.sumOf { it.amount }
-            val net = sTot - dTot
-            val cTot = noteRows.sumOf { it.denom * it.count }
+            tvSaleTotal.text = "Total Sale :  ₹ $sTot/-"
+            tvNetTotal.text = "Net Collection :  ₹ $netCol/-"
+            tvCashTotal.text = "Total Cash In Hand :  ₹ $cTot/-"
 
-            lastSalesTot = sTot
-            lastNetTot = net
-            lastCashTot = cTot
-
-            tvSalesTotal.text = "Total :  Rs. ${df.format(sTot)}/-"
-            tvNetTotal.text = "Net Collection :  Rs. ${df.format(net)}/-"
-            tvCashTotal.text = "Cash In Hand :  Rs. ${df.format(cTot)}/-"
-
-            val diff = cTot - net
+            val diff = cTot - netCol
             when {
                 diff == 0L -> {
-                    lastResultStr = "Matched"
-                    tvResultBanner.text = "Result - Matched"
-                    tvResultBanner.setTextColor(Color.WHITE)
-                    tvResultBanner.background = makeBannerBg(Color.parseColor("#16A34A"))
+                    tvResultBanner.text = "Result - Matched ✓"
+                    tvResultBanner.setTextColor(Color.parseColor("#4ADE80"))
                 }
                 diff < 0L -> {
-                    val shortage = -diff
-                    lastResultStr = "Rs. ${df.format(shortage)}/- Kam"
-                    tvResultBanner.text = "Result - Rs. ${df.format(shortage)}/- Kam"
-                    tvResultBanner.setTextColor(Color.WHITE)
-                    tvResultBanner.background = makeBannerBg(Color.parseColor("#DC2626"))
+                    tvResultBanner.text = "Result - ₹ ${abs(diff)}/- Kam"
+                    tvResultBanner.setTextColor(Color.parseColor("#F87171"))
                 }
                 else -> {
-                    lastResultStr = "Rs. ${df.format(diff)}/- Badhe"
-                    tvResultBanner.text = "Result - Rs. ${df.format(diff)}/- Badhe"
-                    tvResultBanner.setTextColor(Color.WHITE)
-                    tvResultBanner.background = makeBannerBg(Color.parseColor("#D97706"))
+                    tvResultBanner.text = "Result - ₹ $diff/- Badhe"
+                    tvResultBanner.setTextColor(Color.parseColor("#38BDF8"))
                 }
             }
         }
 
-        fun makeSectionHeader(title: String, btnText: String, onAdd: () -> Unit): LinearLayout {
-            return LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(8), 0, dp(6))
-                addView(TextView(context).apply {
-                    text = title
-                    setTextColor(theme.accentColor())
-                    textSize = 12.5f
-                    setTypeface(null, Typeface.BOLD)
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                })
-                addView(AppCompatButton(context).apply {
-                    text = btnText
-                    setTextColor(Color.WHITE)
-                    textSize = 11.5f
-                    isAllCaps = false
-                    minHeight = dp(32)
-                    minWidth = 0
-                    setPadding(dp(10), dp(4), dp(10), dp(4))
-                    background = theme.makePrimaryButtonDrawable(10f, density)
-                    setOnClickListener { sfx.playWebShoot(); onAdd() }
-                })
+        fun buildShareText(): String {
+            var sTot = 0L; sales.forEach { sTot += it.amount }
+            var dTot = 0L; deductions.forEach { dTot += it.amount }
+            val netCol = sTot - dTot
+            var cTot = 0L; cashRows.forEach { cTot += it.denom.toLong() * it.count }
+            val diff = cTot - netCol
+            val resTxt = when {
+                diff == 0L -> "Matched"
+                diff < 0L -> "${abs(diff)}/- Kam"
+                else -> "$diff/- Badhe"
+            }
+
+            val sb = StringBuilder()
+            sb.append("Collection.   Date-$headerDate\n\n")
+            sales.forEach { sb.append("${it.name} - ${it.amount}\n") }
+            sb.append("----------------\nTotal - $sTot/-\n")
+            deductions.forEach { if (it.amount > 0L || it.name.isNotEmpty()) sb.append("${it.name} - ${it.amount}/-\n") }
+            sb.append("----------------\nTotal - $netCol/-\n\nCash In Hand\n")
+            cashRows.forEach { sb.append("${it.denom} x ${it.count} = ${it.denom.toLong() * it.count}/-\n") }
+            sb.append("----------------\n$cTot/-\n\nResult - $resTxt")
+            return sb.toString()
+        }
+
+        fun makeActionPill(label: String, textColorHex: String, primary: Boolean, onClick: () -> Unit): TextView {
+            return TextView(context).apply {
+                text = label
+                setTextColor(Color.parseColor(textColorHex))
+                textSize = 12f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(16, 18, 16, 18)
+                setBackgroundResource(if (primary) R.drawable.bg_btn_primary else R.drawable.bg_btn_outline)
+                setOnClickListener { sfx.playWebShoot(); onClick() }
             }
         }
 
-        fun renderLineRows(container: LinearLayout, rows: MutableList<LineEntry>) {
+        fun renderNamedList(container: LinearLayout, list: MutableList<NamedRow>, fixedCount: Int) {
             container.removeAllViews()
-            rows.forEachIndexed { idx, entry ->
+            list.forEachIndexed { idx, rowItem ->
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setBackgroundResource(R.drawable.bg_server_card)
-                    setPadding(dp(8), dp(4), dp(8), dp(4))
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dp(6) }
+                    setPadding(0, 6, 0, 6)
                 }
-
-                val etLabel = EditText(context).apply {
-                    setText(entry.label)
-                    hint = "Name"
+                val etName = EditText(context).apply {
+                    setText(rowItem.name)
+                    hint = "Title"
                     setTextColor(Color.WHITE)
                     setHintTextColor(Color.parseColor("#94A3B8"))
                     textSize = 13f
-                    background = null
-                    setPadding(dp(4), dp(6), dp(4), dp(6))
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.25f)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f)
                     addTextChangedListener(object : TextWatcher {
-                        override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-                        override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-                        override fun afterTextChanged(s: Editable?) { entry.label = s?.toString() ?: "" }
+                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                        override fun afterTextChanged(s: Editable?) { rowItem.name = s?.toString() ?: "" }
                     })
                 }
-
                 val etAmt = EditText(context).apply {
-                    if (entry.amount != 0L) setText(entry.amount.toString())
+                    if (rowItem.amount != 0L) setText(rowItem.amount.toString())
+                    hint = "0"
+                    inputType = InputType.TYPE_CLASS_NUMBER
+                    setTextColor(Color.parseColor("#38BDF8"))
+                    setHintTextColor(Color.parseColor("#64748B"))
+                    textSize = 13.5f
+                    gravity = Gravity.END
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    addTextChangedListener(object : TextWatcher {
+                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                        override fun afterTextChanged(s: Editable?) {
+                            rowItem.amount = s?.toString()?.trim()?.toLongOrNull() ?: 0L
+                            recalcTotals()
+                        }
+                    })
+                }
+                row.addView(etName)
+                row.addView(etAmt)
+
+                if (idx >= fixedCount) {
+                    val tvDel = TextView(context).apply {
+                        text = "✕"
+                        setTextColor(Color.parseColor("#FCA5A5"))
+                        textSize = 14f
+                        setPadding(16, 8, 8, 8)
+                        setOnClickListener {
+                            sfx.playWebZip()
+                            list.removeAt(idx)
+                            renderNamedList(container, list, fixedCount)
+                            recalcTotals()
+                        }
+                    }
+                    row.addView(tvDel)
+                }
+                container.addView(row)
+            }
+        }
+
+        fun renderCashList() {
+            cashBox.removeAllViews()
+            cashRows.forEach { cr ->
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, 5, 0, 5)
+                }
+                val tvDenom = TextView(context).apply {
+                    text = "${cr.denom}  ×"
+                    setTextColor(Color.parseColor("#FACC15"))
+                    textSize = 14f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f)
+                    setOnClickListener {
+                        // Allow editing note denomination if user taps it
+                        sfx.playWebShoot()
+                        val etD = EditText(context).apply {
+                            inputType = InputType.TYPE_CLASS_NUMBER
+                            setText(cr.denom.toString())
+                        }
+                        AlertDialog.Builder(context)
+                            .setTitle("Edit Note Value")
+                            .setView(etD)
+                            .setPositiveButton("Update") { _, _ ->
+                                val nv = etD.text.toString().toIntOrNull()
+                                if (nv != null && nv > 0) {
+                                    cr.denom = nv
+                                    renderCashList()
+                                    recalcTotals()
+                                }
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+                }
+                val tvRowTot = TextView(context).apply {
+                    text = "= ${cr.denom.toLong() * cr.count}/-"
+                    setTextColor(Color.WHITE)
+                    textSize = 13.5f
+                    gravity = Gravity.END
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f)
+                }
+                val etCnt = EditText(context).apply {
+                    if (cr.count != 0L) setText(cr.count.toString())
                     hint = "0"
                     inputType = InputType.TYPE_CLASS_NUMBER
                     setTextColor(Color.parseColor("#4ADE80"))
                     setHintTextColor(Color.parseColor("#64748B"))
                     textSize = 14f
-                    setTypeface(null, Typeface.BOLD)
-                    gravity = Gravity.END
-                    background = null
-                    setPadding(dp(6), dp(6), dp(6), dp(6))
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    addTextChangedListener(object : TextWatcher {
-                        override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-                        override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-                        override fun afterTextChanged(s: Editable?) {
-                            entry.amount = s?.toString()?.trim()?.toLongOrNull() ?: 0L
-                            recalculate()
-                        }
-                    })
-                }
-
-                val btnDel = TextView(context).apply {
-                    text = "✕"
-                    setTextColor(Color.parseColor("#FCA5A5"))
-                    textSize = 14f
-                    setPadding(dp(8), dp(4), dp(4), dp(4))
-                    setOnClickListener {
-                        sfx.playWebZip()
-                        if (rows.size > 1) {
-                            rows.removeAt(idx)
-                            renderLineRows(container, rows)
-                            recalculate()
-                        }
-                    }
-                }
-
-                row.addView(etLabel)
-                row.addView(etAmt)
-                row.addView(btnDel)
-                container.addView(row)
-            }
-        }
-
-        fun renderNoteRows() {
-            notesContainer.removeAllViews()
-            noteRows.forEachIndexed { idx, ne ->
-                val row = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setBackgroundResource(R.drawable.bg_server_card)
-                    setPadding(dp(8), dp(4), dp(8), dp(4))
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dp(5) }
-                }
-
-                val tvSub = TextView(context).apply {
-                    text = "= ${df.format(ne.denom * ne.count)}/-"
-                    setTextColor(Color.parseColor("#38BDF8"))
-                    textSize = 13f
-                    setTypeface(null, Typeface.BOLD)
-                    gravity = Gravity.END
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f)
-                }
-
-                if (notesEditable) {
-                    val etDen = EditText(context).apply {
-                        setText(ne.denom.toString())
-                        inputType = InputType.TYPE_CLASS_NUMBER
-                        setTextColor(Color.parseColor("#FACC15"))
-                        textSize = 13.5f
-                        setTypeface(null, Typeface.BOLD)
-                        background = null
-                        layoutParams = LinearLayout.LayoutParams(dp(58), LinearLayout.LayoutParams.WRAP_CONTENT)
-                        addTextChangedListener(object : TextWatcher {
-                            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-                            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-                            override fun afterTextChanged(s: Editable?) {
-                                ne.denom = s?.toString()?.trim()?.toLongOrNull() ?: 0L
-                                tvSub.text = "= ${df.format(ne.denom * ne.count)}/-"
-                                recalculate()
-                            }
-                        })
-                    }
-                    row.addView(etDen)
-                } else {
-                    row.addView(TextView(context).apply {
-                        text = "${ne.denom}"
-                        setTextColor(Color.parseColor("#FACC15"))
-                        textSize = 14f
-                        setTypeface(null, Typeface.BOLD)
-                        layoutParams = LinearLayout.LayoutParams(dp(52), LinearLayout.LayoutParams.WRAP_CONTENT)
-                    })
-                }
-
-                row.addView(TextView(context).apply {
-                    text = "×"
-                    setTextColor(Color.parseColor("#94A3B8"))
-                    textSize = 14f
-                    setPadding(dp(4), 0, dp(6), 0)
-                })
-
-                val etQty = EditText(context).apply {
-                    if (ne.count != 0L) setText(ne.count.toString())
-                    hint = "0"
-                    inputType = InputType.TYPE_CLASS_NUMBER
-                    setTextColor(Color.WHITE)
-                    setHintTextColor(Color.parseColor("#64748B"))
-                    textSize = 14f
-                    setTypeface(null, Typeface.BOLD)
                     gravity = Gravity.CENTER
-                    setBackgroundResource(R.drawable.bg_btn_outline)
-                    setPadding(dp(6), dp(5), dp(6), dp(5))
-                    layoutParams = LinearLayout.LayoutParams(dp(66), LinearLayout.LayoutParams.WRAP_CONTENT)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f)
                     addTextChangedListener(object : TextWatcher {
-                        override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-                        override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                         override fun afterTextChanged(s: Editable?) {
-                            ne.count = s?.toString()?.trim()?.toLongOrNull() ?: 0L
-                            tvSub.text = "= ${df.format(ne.denom * ne.count)}/-"
-                            recalculate()
+                            cr.count = s?.toString()?.trim()?.toLongOrNull() ?: 0L
+                            tvRowTot.text = "= ${cr.denom.toLong() * cr.count}/-"
+                            recalcTotals()
                         }
                     })
                 }
+                row.addView(tvDenom)
+                row.addView(etCnt)
+                row.addView(tvRowTot)
+                cashBox.addView(row)
+            }
+        }
 
-                row.addView(etQty)
-                row.addView(tvSub)
-
-                if (notesEditable) {
-                    row.addView(TextView(context).apply {
-                        text = "✕"
-                        setTextColor(Color.parseColor("#FCA5A5"))
-                        setPadding(dp(8), dp(4), dp(2), dp(4))
-                        setOnClickListener {
-                            sfx.playWebZip()
-                            if (noteRows.size > 1) { noteRows.removeAt(idx); renderNoteRows(); recalculate() }
-                        }
+        fun sectionHeader(title: String, btnText: String, onAdd: () -> Unit): LinearLayout {
+            return LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 14, 0, 6)
+                addView(TextView(context).apply {
+                    text = title
+                    setTextColor(Color.parseColor("#38BDF8"))
+                    textSize = 12f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                if (btnText.isNotEmpty()) {
+                    addView(TextView(context).apply {
+                        text = btnText
+                        setTextColor(Color.parseColor("#4ADE80"))
+                        textSize = 12f
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                        setBackgroundResource(R.drawable.bg_btn_outline)
+                        setPadding(20, 10, 20, 10)
+                        setOnClickListener { sfx.playWebShoot(); onAdd() }
                     })
                 }
-                notesContainer.addView(row)
             }
         }
 
-        // Section 1: Sales
-        mainBox.addView(makeSectionHeader("SALES / ADDITIONS", "+ Add Row") {
-            salesRows.add(LineEntry("Extra Sale ${salesRows.size + 1}", 0L))
-            renderLineRows(salesContainer, salesRows)
-            recalculate()
-        })
-        mainBox.addView(salesContainer)
-        mainBox.addView(tvSalesTotal)
+        var mainDialog: AlertDialog? = null
 
-        // Section 2: Deductions
-        mainBox.addView(makeSectionHeader("MINUS (KHARCHA / GPAY)", "+ Add Row") {
-            dedRows.add(LineEntry("Other Minus", 0L))
-            renderLineRows(dedContainer, dedRows)
-            recalculate()
+        root.addView(tvHeader)
+        root.addView(sectionHeader("SALES (ADDITION)", "+ Add Sale") {
+            sales.add(NamedRow("Sale ${sales.size + 1}", 0L))
+            renderNamedList(salesBox, sales, 1)
+            recalcTotals()
         })
-        mainBox.addView(dedContainer)
-        mainBox.addView(tvNetTotal)
+        root.addView(salesBox)
+        root.addView(tvSaleTotal)
 
-        // Section 3: Cash In Hand
-        val cashHdr = LinearLayout(context).apply {
+        root.addView(sectionHeader("KHARCHA / GPAY (MINUS)", "+ Add Minus") {
+            deductions.add(NamedRow("Other ${deductions.size + 1}", 0L))
+            renderNamedList(deductBox, deductions, 1)
+            recalcTotals()
+        })
+        root.addView(deductBox)
+        root.addView(tvNetTotal)
+
+        root.addView(sectionHeader("CASH IN HAND (Tap Note to Edit)", "") {})
+        root.addView(cashBox)
+        root.addView(tvCashTotal)
+        root.addView(tvResultBanner)
+
+        // Bottom Controls Row 1: Save + History
+        val row1 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6), 0, dp(6))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 16 }
         }
-        cashHdr.addView(TextView(context).apply {
-            text = "CASH IN HAND (NOTES)"
-            setTextColor(theme.accentColor())
-            textSize = 12.5f
-            setTypeface(null, Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        val btnToggleEditNotes = AppCompatButton(context).apply {
-            text = "Edit Notes"
-            setTextColor(Color.parseColor("#FACC15"))
-            textSize = 11f
-            isAllCaps = false
-            minHeight = dp(30)
-            minWidth = 0
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            setBackgroundResource(R.drawable.bg_btn_outline)
-            setOnClickListener {
-                sfx.playWebShoot()
-                notesEditable = !notesEditable
-                text = if (notesEditable) "Lock Notes" else "Edit Notes"
-                renderNoteRows()
-            }
-        }
-        val btnAddNote = AppCompatButton(context).apply {
-            text = "+ Note"
-            setTextColor(Color.WHITE)
-            textSize = 11f
-            isAllCaps = false
-            minHeight = dp(30)
-            minWidth = 0
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            background = theme.makePrimaryButtonDrawable(10f, density)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = dp(6) }
-            setOnClickListener {
-                sfx.playWebShoot()
-                notesEditable = true
-                btnToggleEditNotes.text = "Lock Notes"
-                noteRows.add(NoteEntry(5L, 0L))
-                renderNoteRows()
-                recalculate()
-            }
-        }
-        cashHdr.addView(btnToggleEditNotes)
-        cashHdr.addView(btnAddNote)
-
-        mainBox.addView(cashHdr)
-        mainBox.addView(notesContainer)
-        mainBox.addView(tvCashTotal)
-        mainBox.addView(tvResultBanner)
-
-        // Action Buttons Row 1: Save & Share
-        fun buildFormattedText(dtLabel: String): String {
-            val sb = StringBuilder()
-            sb.append("Collection.   Date: $dtLabel\n\n")
-            salesRows.forEach { if (it.label.isNotBlank() || it.amount > 0) sb.append("${it.label} - ${df.format(it.amount)}/-\n") }
-            sb.append("---------------------\n")
-            sb.append("Total - ${df.format(lastSalesTot)}/-\n\n")
-            dedRows.forEach { if (it.label.isNotBlank() || it.amount > 0) sb.append("${it.label} - ${df.format(it.amount)}/-\n") }
-            sb.append("---------------------\n")
-            sb.append("Net Total - ${df.format(lastNetTot)}/-\n\n")
-            sb.append("Cash In Hand\n")
-            noteRows.forEach { sb.append("${it.denom} x ${it.count} = ${df.format(it.denom * it.count)}/-\n") }
-            sb.append("---------------------\n")
-            sb.append("Cash Total - ${df.format(lastCashTot)}/-\n\n")
-            sb.append("Result - $lastResultStr")
-            return sb.toString()
-        }
-
-        val actionRow1 = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        val btnSave = AppCompatButton(context).apply {
-            text = if (currentEditId != null) "Update Saved" else "Save Today"
-            setTextColor(Color.WHITE)
-            textSize = 12.5f
-            setTypeface(null, Typeface.BOLD)
-            isAllCaps = false
-            minHeight = dp(42)
-            background = theme.makePrimaryButtonDrawable(12f, density)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) }
-            setOnClickListener {
-                sfx.playConnected()
-                val stamp = SimpleDateFormat("dd-MM-yyyy hh:mm a", Locale.US).format(Date())
-                val rec = SavedCollection(
-                    id = currentEditId ?: UUID.randomUUID().toString(),
-                    dateTime = stamp,
-                    sales = salesRows.map { LineEntry(it.label, it.amount) }.toMutableList(),
-                    deductions = dedRows.map { LineEntry(it.label, it.amount) }.toMutableList(),
-                    notes = noteRows.map { NoteEntry(it.denom, it.count) }.toMutableList(),
-                    salesTotal = lastSalesTot,
-                    netTotal = lastNetTot,
-                    cashTotal = lastCashTot,
-                    resultText = lastResultStr
-                )
-                saveToHistory(prefs, rec)
-                currentEditId = rec.id
-                text = "Update Saved"
-                tvHeader.text = "Saved • $stamp"
-                Toast.makeText(context, "Collection Saved ($stamp)!", Toast.LENGTH_SHORT).show()
-            }
-        }
-        val btnShare = AppCompatButton(context).apply {
-            text = "Share WhatsApp"
-            setTextColor(Color.parseColor("#4ADE80"))
-            textSize = 12.5f
-            setTypeface(null, Typeface.BOLD)
-            isAllCaps = false
-            minHeight = dp(42)
-            setBackgroundResource(R.drawable.bg_btn_outline)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) }
-            setOnClickListener {
-                sfx.playWebShoot()
-                val txt = buildFormattedText(SimpleDateFormat("dd-MM-yyyy hh:mm a", Locale.US).format(Date()))
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, txt)
+        val btnSave = makeActionPill(if (editingId != null) "Update Entry" else "Save Today", "#FFFFFF", true) {
+            AlertDialog.Builder(context)
+                .setTitle(if (editingId != null) "Confirm Update?" else "Confirm Save?")
+                .setMessage("Is Collection hisaab ko Date & Time ke saath history me save karein?")
+                .setPositiveButton("Yes, Save") { _, _ ->
+                    saveRecord(prefs, editingId, headerDate, sales, deductions, cashRows)
+                    sfx.playConnected()
+                    Toast.makeText(context, "Collection Saved to History!", Toast.LENGTH_SHORT).show()
                 }
-                context.startActivity(Intent.createChooser(intent, "Share Collection"))
-            }
-        }
-        actionRow1.addView(btnSave)
-        actionRow1.addView(btnShare)
-        mainBox.addView(actionRow1)
+                .setNegativeButton("Cancel", null)
+                .show()
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8 } }
 
-        // Action Buttons Row 2: History & Reset
-        lateinit var dialog: AlertDialog
-        val actionRow2 = LinearLayout(context).apply {
+        val btnHist = makeActionPill("History", "#FACC15", false) {
+            mainDialog?.dismiss()
+            showHistoryDialog(context, sfx)
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 8 } }
+        row1.addView(btnSave); row1.addView(btnHist)
+
+        // Bottom Controls Row 2: Share + Reset
+        val row2 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 10 }
         }
-        val btnHistory = AppCompatButton(context).apply {
-            text = "History (${loadHistory(prefs).size})"
-            setTextColor(theme.accentColor())
-            textSize = 12.5f
-            setTypeface(null, Typeface.BOLD)
-            isAllCaps = false
-            minHeight = dp(40)
-            setBackgroundResource(R.drawable.bg_btn_outline)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) }
-            setOnClickListener {
-                sfx.playSpiderSense()
-                dialog.dismiss()
-                showHistoryDialog(context, sfx, theme)
+        val btnShare = makeActionPill("Share Slip", "#38BDF8", false) {
+            val txt = buildShareText()
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, txt)
             }
-        }
-        val btnReset = AppCompatButton(context).apply {
-            text = "Reset Data"
-            setTextColor(Color.parseColor("#FCA5A5"))
-            textSize = 12.5f
-            setTypeface(null, Typeface.BOLD)
-            isAllCaps = false
-            minHeight = dp(40)
-            setBackgroundResource(R.drawable.bg_btn_outline)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) }
-            setOnClickListener {
-                sfx.playWebZip()
-                loadDefaults()
-                btnSave.text = "Save Today"
-                tvHeader.text = "Collection  •  ${SimpleDateFormat("dd-MM-yyyy hh:mm a", Locale.US).format(Date())}"
-                renderLineRows(salesContainer, salesRows)
-                renderLineRows(dedContainer, dedRows)
-                renderNoteRows()
-                recalculate()
-                Toast.makeText(context, "Collection Data Reset!", Toast.LENGTH_SHORT).show()
-            }
-        }
-        actionRow2.addView(btnHistory)
-        actionRow2.addView(btnReset)
-        mainBox.addView(actionRow2)
+            context.startActivity(Intent.createChooser(intent, "Share Collection Slip"))
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8 } }
 
-        renderLineRows(salesContainer, salesRows)
-        renderLineRows(dedContainer, dedRows)
-        renderNoteRows()
-        recalculate()
+        val btnReset = makeActionPill("Reset All", "#FCA5A5", false) {
+            AlertDialog.Builder(context)
+                .setTitle("Reset Collection?")
+                .setMessage("Sabhi numbers 0 par reset karein?")
+                .setPositiveButton("Reset") { _, _ ->
+                    sfx.playWebZip()
+                    editingId = null
+                    headerDate = SimpleDateFormat("dd-MM-yy", Locale.US).format(Date())
+                    tvHeader.text = "Collection   •   Date: $headerDate"
+                    loadDefaults()
+                    renderNamedList(salesBox, sales, 1)
+                    renderNamedList(deductBox, deductions, 1)
+                    renderCashList()
+                    recalcTotals()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 8 } }
+        row2.addView(btnShare); row2.addView(btnReset)
 
-        rootScroll.addView(mainBox)
-        dialog = AlertDialog.Builder(context)
-            .setTitle("Collection (Offline Hisaab)")
-            .setView(rootScroll)
+        root.addView(row1)
+        root.addView(row2)
+        scroll.addView(root)
+
+        renderNamedList(salesBox, sales, 1)
+        renderNamedList(deductBox, deductions, 1)
+        renderCashList()
+        recalcTotals()
+
+        mainDialog = AlertDialog.Builder(context)
+            .setView(scroll)
             .setNegativeButton("Close") { _, _ -> sfx.playWebZip() }
             .create()
-        dialog.show()
+        mainDialog?.show()
     }
 
-    fun showHistoryDialog(context: Context, sfx: SpideySoundEngine, theme: ThemeManager) {
-        val prefs = context.getSharedPreferences("sj_collection_v3", Context.MODE_PRIVATE)
-        val density = context.resources.displayMetrics.density
-        fun dp(v: Int): Int = (v * density).toInt()
-
-        val scroll = ScrollView(context).apply { setBackgroundColor(theme.bgColor()) }
-        val box = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-        }
-        scroll.addView(box)
-
-        lateinit var histDialog: AlertDialog
-
-        fun renderHistory() {
-            box.removeAllViews()
-            val list = loadHistory(prefs)
-            if (list.isEmpty()) {
-                box.addView(TextView(context).apply {
-                    text = "Abhi koi Collection history saved nahi hai."
-                    setTextColor(Color.parseColor("#94A3B8"))
-                    setPadding(dp(8), dp(24), dp(8), dp(24))
-                    gravity = Gravity.CENTER
-                })
-                return
-            }
-            for (rec in list) {
-                val card = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setBackgroundResource(R.drawable.bg_server_card)
-                    setPadding(dp(12), dp(10), dp(12), dp(10))
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dp(10) }
-                }
-                card.addView(TextView(context).apply {
-                    text = rec.dateTime
-                    setTextColor(theme.accentColor())
-                    textSize = 12f
-                    setTypeface(null, Typeface.BOLD)
-                })
-                card.addView(TextView(context).apply {
-                    text = "Net: Rs. ${df.format(rec.netTotal)}/-  |  Cash: Rs. ${df.format(rec.cashTotal)}/-"
-                    setTextColor(Color.WHITE)
-                    textSize = 13.5f
-                    setTypeface(null, Typeface.BOLD)
-                    setPadding(0, dp(3), 0, dp(2))
-                })
-                val resColor = when {
-                    rec.resultText.contains("Matched") -> "#4ADE80"
-                    rec.resultText.contains("Kam") -> "#F87171"
-                    else -> "#FACC15"
-                }
-                card.addView(TextView(context).apply {
-                    text = "Result: ${rec.resultText}"
-                    setTextColor(Color.parseColor(resColor))
-                    textSize = 12.5f
-                    setTypeface(null, Typeface.BOLD)
-                })
-
-                val btnRow = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = dp(8) }
-                }
-
-                val bView = AppCompatButton(context).apply {
-                    text = "View"
-                    setTextColor(Color.WHITE)
-                    textSize = 11.5f
-                    isAllCaps = false
-                    minHeight = dp(34)
-                    background = theme.makePrimaryButtonDrawable(10f, density)
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) }
-                    setOnClickListener {
-                        sfx.playWebShoot()
-                        showRecordDetailsPopup(context, rec, sfx)
-                    }
-                }
-                val bEdit = AppCompatButton(context).apply {
-                    text = "Edit"
-                    setTextColor(Color.parseColor("#FACC15"))
-                    textSize = 11.5f
-                    isAllCaps = false
-                    minHeight = dp(34)
-                    setBackgroundResource(R.drawable.bg_btn_outline)
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) }
-                    setOnClickListener {
-                        sfx.playWebShoot()
-                        histDialog.dismiss()
-                        showCollectionDialog(context, sfx, theme, rec.id)
-                    }
-                }
-                val bDel = AppCompatButton(context).apply {
-                    text = "Delete"
-                    setTextColor(Color.parseColor("#FCA5A5"))
-                    textSize = 11.5f
-                    isAllCaps = false
-                    minHeight = dp(34)
-                    setBackgroundResource(R.drawable.bg_btn_outline)
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    setOnClickListener {
-                        sfx.playWebZip()
-                        deleteFromHistory(prefs, rec.id)
-                        renderHistory()
-                        Toast.makeText(context, "Deleted record", Toast.LENGTH_SHORT).show()
-                    }
-                }
-                btnRow.addView(bView); btnRow.addView(bEdit); btnRow.addView(bDel)
-                card.addView(btnRow)
-                box.addView(card)
-            }
-        }
-
-        renderHistory()
-        histDialog = AlertDialog.Builder(context)
-            .setTitle("Collection History")
-            .setView(scroll)
-            .setPositiveButton("New Collection") { _, _ ->
-                showCollectionDialog(context, sfx, theme, null)
-            }
-            .setNegativeButton("Close", null)
-            .create()
-        histDialog.show()
+    private fun loadHistory(prefs: android.content.SharedPreferences): JSONArray {
+        return try { JSONArray(prefs.getString("history_json", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
     }
 
-    private fun showRecordDetailsPopup(context: Context, rec: SavedCollection, sfx: SpideySoundEngine) {
-        val sb = StringBuilder()
-        sb.append("Date: ${rec.dateTime}\n\n")
-        sb.append("--- SALES ---\n")
-        rec.sales.forEach { sb.append("${it.label}: Rs. ${df.format(it.amount)}/-\n") }
-        sb.append("Sales Total: Rs. ${df.format(rec.salesTotal)}/-\n\n")
-        sb.append("--- MINUS ---\n")
-        rec.deductions.forEach { sb.append("${it.label}: Rs. ${df.format(it.amount)}/-\n") }
-        sb.append("Net Collection: Rs. ${df.format(rec.netTotal)}/-\n\n")
-        sb.append("--- CASH IN HAND ---\n")
-        rec.notes.forEach { sb.append("${it.denom} x ${it.count} = ${df.format(it.denom * it.count)}/-\n") }
-        sb.append("Cash Total: Rs. ${df.format(rec.cashTotal)}/-\n\n")
-        sb.append("Result: ${rec.resultText}")
+    private fun saveRecord(
+        prefs: android.content.SharedPreferences,
+        existingId: String?,
+        dateOnly: String,
+        sales: List<NamedRow>,
+        deductions: List<NamedRow>,
+        cashRows: List<CashRow>
+    ) {
+        val id = existingId ?: UUID.randomUUID().toString()
+        val fullStamp = SimpleDateFormat("dd-MM-yyyy hh:mm a", Locale.US).format(Date())
+        var sTot = 0L; sales.forEach { sTot += it.amount }
+        var dTot = 0L; deductions.forEach { dTot += it.amount }
+        val netCol = sTot - dTot
+        var cTot = 0L; cashRows.forEach { cTot += it.denom.toLong() * it.count }
+        val diff = cTot - netCol
+        val resTxt = when {
+            diff == 0L -> "Matched"
+            diff < 0L -> "₹${abs(diff)} Kam"
+            else -> "₹$diff Badhe"
+        }
 
-        val txt = sb.toString()
+        val obj = JSONObject()
+        obj.put("id", id)
+        obj.put("dateOnly", dateOnly)
+        obj.put("savedAt", fullStamp)
+        obj.put("netCol", netCol)
+        obj.put("cashTot", cTot)
+        obj.put("result", resTxt)
+
+        val sa = JSONArray(); sales.forEach { sa.put(JSONObject().put("n", it.name).put("a", it.amount)) }
+        val da = JSONArray(); deductions.forEach { da.put(JSONObject().put("n", it.name).put("a", it.amount)) }
+        val ca = JSONArray(); cashRows.forEach { ca.put(JSONObject().put("d", it.denom).put("c", it.count)) }
+        obj.put("sales", sa); obj.put("deductions", da); obj.put("cash", ca)
+
+        val hist = loadHistory(prefs)
+        val out = JSONArray()
+        out.put(obj)
+        for (i in 0 until hist.length()) {
+            val item = hist.getJSONObject(i)
+            if (item.optString("id") != id) out.put(item)
+        }
+        prefs.edit().putString("history_json", out.toString()).apply()
+    }
+
+    fun showHistoryDialog(context: Context, sfx: SpideySoundEngine) {
+        sfx.playWebShoot()
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val hist = loadHistory(prefs)
+        if (hist.length() == 0) {
+            Toast.makeText(context, "Abhi koi saved Collection history nahi hai.", Toast.LENGTH_LONG).show()
+            showCollectionDialog(context, sfx)
+            return
+        }
+
+        val labels = Array(hist.length()) { i ->
+            val o = hist.getJSONObject(i)
+            "${o.optString("savedAt")}\nNet: ₹${o.optLong("netCol")}  |  Cash: ₹${o.optLong("cashTot")}  |  ${o.optString("result")}"
+        }
+
         AlertDialog.Builder(context)
-            .setTitle("Collection Details")
-            .setMessage(txt)
-            .setPositiveButton("Share") { _, _ ->
-                sfx.playWebShoot()
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, txt)
-                }
-                context.startActivity(Intent.createChooser(intent, "Share Collection"))
+            .setTitle("Collection History (${hist.length()})")
+            .setItems(labels) { _, which ->
+                val item = hist.getJSONObject(which)
+                val id = item.optString("id")
+                val actions = arrayOf("View Full Slip", "Edit Entry", "Share on WhatsApp", "Delete Entry")
+                AlertDialog.Builder(context)
+                    .setTitle(item.optString("savedAt"))
+                    .setItems(actions) { _, act ->
+                        when (act) {
+                            0 -> {
+                                sfx.playWebShoot()
+                                AlertDialog.Builder(context)
+                                    .setTitle("Collection Slip")
+                                    .setMessage(formatRecordText(item))
+                                    .setPositiveButton("Close", null)
+                                    .show()
+                            }
+                            1 -> {
+                                AlertDialog.Builder(context)
+                                    .setTitle("Confirm Edit?")
+                                    .setMessage("Is saved entry ko edit karne ke liye open karein?")
+                                    .setPositiveButton("Edit") { _, _ -> showCollectionDialog(context, sfx, id) }
+                                    .setNegativeButton("Cancel", null)
+                                    .show()
+                            }
+                            2 -> {
+                                sfx.playWebShoot()
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, formatRecordText(item))
+                                }
+                                context.startActivity(Intent.createChooser(intent, "Share Slip"))
+                            }
+                            3 -> {
+                                AlertDialog.Builder(context)
+                                    .setTitle("Confirm Delete?")
+                                    .setMessage("Ye saved entry permanently delete ho jayegi. Delete karein?")
+                                    .setPositiveButton("Delete") { _, _ ->
+                                        sfx.playWebZip()
+                                        val next = JSONArray()
+                                        for (k in 0 until hist.length()) {
+                                            if (hist.getJSONObject(k).optString("id") != id) next.put(hist.getJSONObject(k))
+                                        }
+                                        prefs.edit().putString("history_json", next.toString()).apply()
+                                        Toast.makeText(context, "Entry Deleted!", Toast.LENGTH_SHORT).show()
+                                        showHistoryDialog(context, sfx)
+                                    }
+                                    .setNegativeButton("Cancel", null)
+                                    .show()
+                            }
+                        }
+                    }
+                    .show()
             }
+            .setPositiveButton("New Collection") { _, _ -> showCollectionDialog(context, sfx) }
             .setNegativeButton("Close", null)
             .show()
     }
 
-    private fun loadHistory(prefs: android.content.SharedPreferences): MutableList<SavedCollection> {
-        val list = mutableListOf<SavedCollection>()
-        try {
-            val arr = JSONArray(prefs.getString("hist_json", "[]") ?: "[]")
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                val sales = mutableListOf<LineEntry>()
-                val sa = o.optJSONArray("sales") ?: JSONArray()
-                for (j in 0 until sa.length()) {
-                    val x = sa.getJSONObject(j)
-                    sales.add(LineEntry(x.optString("l"), x.optLong("a")))
-                }
-                val deds = mutableListOf<LineEntry>()
-                val da = o.optJSONArray("deds") ?: JSONArray()
-                for (j in 0 until da.length()) {
-                    val x = da.getJSONObject(j)
-                    deds.add(LineEntry(x.optString("l"), x.optLong("a")))
-                }
-                val notes = mutableListOf<NoteEntry>()
-                val na = o.optJSONArray("notes") ?: JSONArray()
-                for (j in 0 until na.length()) {
-                    val x = na.getJSONObject(j)
-                    notes.add(NoteEntry(x.optLong("d"), x.optLong("c")))
-                }
-                list.add(
-                    SavedCollection(
-                        id = o.optString("id"),
-                        dateTime = o.optString("dt"),
-                        sales = sales,
-                        deductions = deds,
-                        notes = notes,
-                        salesTotal = o.optLong("st"),
-                        netTotal = o.optLong("nt"),
-                        cashTotal = o.optLong("ct"),
-                        resultText = o.optString("res")
-                    )
-                )
-            }
-        } catch (_: Exception) { }
-        return list
-    }
-
-    private fun saveToHistory(prefs: android.content.SharedPreferences, rec: SavedCollection) {
-        val list = loadHistory(prefs)
-        val idx = list.indexOfFirst { it.id == rec.id }
-        if (idx >= 0) list[idx] = rec else list.add(0, rec)
-        writeHistory(prefs, list)
-    }
-
-    private fun deleteFromHistory(prefs: android.content.SharedPreferences, id: String) {
-        val list = loadHistory(prefs)
-        list.removeAll { it.id == id }
-        writeHistory(prefs, list)
-    }
-
-    private fun writeHistory(prefs: android.content.SharedPreferences, list: List<SavedCollection>) {
-        val arr = JSONArray()
-        for (r in list) {
-            val o = JSONObject()
-            o.put("id", r.id)
-            o.put("dt", r.dateTime)
-            o.put("st", r.salesTotal)
-            o.put("nt", r.netTotal)
-            o.put("ct", r.cashTotal)
-            o.put("res", r.resultText)
-            val sa = JSONArray(); r.sales.forEach { sa.put(JSONObject().put("l", it.label).put("a", it.amount)) }
-            val da = JSONArray(); r.deductions.forEach { da.put(JSONObject().put("l", it.label).put("a", it.amount)) }
-            val na = JSONArray(); r.notes.forEach { na.put(JSONObject().put("d", it.denom).put("c", it.count)) }
-            o.put("sales", sa); o.put("deds", da); o.put("notes", na)
-            arr.put(o)
+    private fun formatRecordText(o: JSONObject): String {
+        val sb = StringBuilder()
+        sb.append("Collection.   Date-${o.optString("dateOnly")}\n")
+        sb.append("Saved: ${o.optString("savedAt")}\n\n")
+        val sa = o.optJSONArray("sales") ?: JSONArray()
+        var sTot = 0L
+        for (i in 0 until sa.length()) {
+            val r = sa.getJSONObject(i)
+            sTot += r.optLong("a")
+            sb.append("${r.optString("n")} - ${r.optLong("a")}\n")
         }
-        prefs.edit().putString("hist_json", arr.toString()).apply()
+        sb.append("----------------\nTotal - $sTot/-\n")
+        val da = o.optJSONArray("deductions") ?: JSONArray()
+        for (i in 0 until da.length()) {
+            val r = da.getJSONObject(i)
+            sb.append("${r.optString("n")} - ${r.optLong("a")}/-\n")
+        }
+        sb.append("----------------\nNet Total - ${o.optLong("netCol")}/-\n\nCash In Hand\n")
+        val ca = o.optJSONArray("cash") ?: JSONArray()
+        for (i in 0 until ca.length()) {
+            val r = ca.getJSONObject(i)
+            val d = r.optInt("d"); val c = r.optLong("c")
+            sb.append("$d x $c = ${d.toLong() * c}/-\n")
+        }
+        sb.append("----------------\n${o.optLong("cashTot")}/-\n\nResult - ${o.optString("result")}")
+        return sb.toString()
     }
 }
