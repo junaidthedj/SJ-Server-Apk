@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.SJServer" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/sj_primary</item>
+        <item name="colorSecondary">@color/sj_accent</item>
+        <item name="android:windowBackground">@color/sj_bg</item>
+        <item name="android:statusBarColor">@color/sj_bg</item>
+        <item name="android:navigationBarColor">@color/sj_bg</item>
+    </style>
+</resources>

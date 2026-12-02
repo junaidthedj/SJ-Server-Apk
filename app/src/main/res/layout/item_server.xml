@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="8dp"
+    android:background="#1AFFFFFF"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <View
+            android:id="@+id/statusDot"
+            android:layout_width="10dp"
+            android:layout_height="10dp"
+            android:background="#94A3B8" />
+
+        <TextView
+            android:id="@+id/tvSrvName"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:text="Shop Main PC"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvDefaultBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="#3322C55E"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:text="DEFAULT"
+            android:textColor="#4ADE80"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvSrvUrl"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:text="http://192.168.1.6:7620"
+        android:textColor="@color/sj_accent"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tvPingStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text="Checking..."
+        android:textColor="@color/sj_muted"
+        android:textSize="10.5sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btnConnect"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1.2"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/bg_btn_primary"
+            android:text="Open"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnSetDefault"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1.2"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/bg_btn_outline"
+            android:text="Set Default"
+            android:textAllCaps="false"
+            android:textColor="#FDE047"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnEditSrv"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="0.8"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/bg_btn_outline"
+            android:text="Edit"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnDelSrv"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="0.8"
+            android:background="@drawable/bg_btn_outline"
+            android:text="Del"
+            android:textAllCaps="false"
+            android:textColor="#FCA5A5"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+</LinearLayout>
