@@ -432,6 +432,7 @@ class MainActivity : AppCompatActivity() {
         ws.cacheMode = WebSettings.LOAD_DEFAULT
         ws.useWideViewPort = true
         ws.loadWithOverviewMode = true
+        applyDesktopMode(storage.desktopMode, reload = false)
         ws.setSupportZoom(true)
         ws.builtInZoomControls = true
         ws.displayZoomControls = false
@@ -531,6 +532,19 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Download error: ${e.message}", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+
+    private fun applyDesktopMode(enabled: Boolean, reload: Boolean) {
+        val ws = webView.settings
+        ws.userAgentString = if (enabled) {
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        } else {
+            WebSettings.getDefaultUserAgent(this)
+        }
+        ws.useWideViewPort = true
+        ws.loadWithOverviewMode = true
+        if (reload) webView.reload()
     }
 
     private fun injectNativePdfBridge() {
@@ -818,7 +832,7 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#0B1120"))
         }
 
-        box.addView(TextView(context).apply {
+        box.addView(TextView(this).apply {
             text = "SPIDER-MAN SUIT PRESETS"
             setTextColor(Color.parseColor("#38BDF8"))
             textSize = 11.5f; setTypeface(null, android.graphics.Typeface.BOLD)
@@ -920,6 +934,9 @@ class MainActivity : AppCompatActivity() {
         addSwitch("Pull-to-Refresh Swipe", storage.pullToRefresh) {
             storage.pullToRefresh = it; swipeRefresh.isEnabled = it
         }
+        addSwitch("Desktop View Mode (Wide Excel Tables)", storage.desktopMode) {
+            storage.desktopMode = it; applyDesktopMode(it, reload = true)
+        }
         addSwitch("Settings PIN Lock", storage.settingsPinEnabled) { storage.settingsPinEnabled = it }
 
         val etPort = EditText(this).apply {
@@ -982,10 +999,12 @@ class MainActivity : AppCompatActivity() {
             "Collection History",
             "SJ AI Smart Assistant",
             "GST & Bill Discount Calculator",
+            "Profit & Margin Rate Calculator",
             "Offline Quick Notes & Checklist",
             "Offline Saved PDFs & Downloads",
             "Wi-Fi & All-Ports Scanner (1-65535)",
-            "Remote PC Script Launcher (.bat / .ps1 / .py)"
+            "Remote PC Script Launcher (.bat / .ps1 / .py)",
+            "Backup / Restore App Data (JSON)"
         )
         AlertDialog.Builder(this)
             .setTitle("Offline & Pro Tools")
@@ -995,10 +1014,12 @@ class MainActivity : AppCompatActivity() {
                     1 -> CollectionManager.showHistoryDialog(this, sfx)
                     2 -> OfflineTools.showAiAssistant(this, storage, sfx)
                     3 -> OfflineTools.showGstCalculator(this, sfx)
-                    4 -> OfflineTools.showOfflineNotes(this, sfx)
-                    5 -> OfflineTools.showOfflineDownloads(this, sfx)
-                    6 -> openPortAndWifiScanner()
-                    7 -> openRemoteLauncher()
+                    4 -> OfflineTools.showMarginCalculator(this, sfx)
+                    5 -> OfflineTools.showOfflineNotes(this, sfx)
+                    6 -> OfflineTools.showOfflineDownloads(this, sfx)
+                    7 -> openPortAndWifiScanner()
+                    8 -> openRemoteLauncher()
+                    9 -> OfflineTools.showBackupRestoreDialog(this, sfx) { renderDrawerServers() }
                 }
             }
             .setNegativeButton("Close", null)

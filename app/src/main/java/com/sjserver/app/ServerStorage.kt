@@ -54,6 +54,10 @@ class ServerStorage(context: Context) {
         get() = prefs.getBoolean("pull_refresh", AppConfig.PULL_TO_REFRESH_DEFAULT)
         set(v) = prefs.edit().putBoolean("pull_refresh", v).apply()
 
+    var desktopMode: Boolean
+        get() = prefs.getBoolean("desktop_mode", false)
+        set(v) = prefs.edit().putBoolean("desktop_mode", v).apply()
+
     var settingsPinEnabled: Boolean
         get() = prefs.getBoolean("settings_pin_en", AppConfig.SETTINGS_PIN_ENABLED_DEFAULT)
         set(v) = prefs.edit().putBoolean("settings_pin_en", v).apply()

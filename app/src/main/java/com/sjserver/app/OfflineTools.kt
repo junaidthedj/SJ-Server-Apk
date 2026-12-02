@@ -446,6 +446,168 @@ object OfflineTools {
             .show()
     }
 
+
+    // -------------------------------------------------------------------------
+    // 3B. OFFLINE PROFIT, MARKUP & MARGIN CALCULATOR (Shop Rate Tool)
+    // -------------------------------------------------------------------------
+    fun showMarginCalculator(context: Context, sfx: SpideySoundEngine) {
+        sfx.playWebShoot()
+        val scroll = ScrollView(context)
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(36, 24, 36, 20)
+            setBackgroundColor(Color.parseColor("#0B1120"))
+        }
+        val etCost = EditText(context).apply {
+            hint = "Purchase / Cost Price (Rs.)"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#94A3B8"))
+        }
+        val etSell = EditText(context).apply {
+            hint = "Selling Price (Rs.) — OR leave blank"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#94A3B8"))
+        }
+        val etMarkup = EditText(context).apply {
+            hint = "Target Profit % (e.g. 25)"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#94A3B8"))
+        }
+        val tvOut = TextView(context).apply {
+            text = "Cost + Selling Price dalein (ya Cost + Profit % dalein)"
+            setTextColor(Color.parseColor("#4ADE80"))
+            textSize = 13.5f
+            setPadding(8, 18, 8, 10)
+        }
+        val df = DecimalFormat("#,##,##0.00")
+
+        val btnCalc = pillBtn(context, "Calculate Profit & Rate", true, "#FFFFFF") {
+            sfx.playWebShoot()
+            val cp = etCost.text.toString().toDoubleOrNull() ?: 0.0
+            val spIn = etSell.text.toString().toDoubleOrNull()
+            val mkIn = etMarkup.text.toString().toDoubleOrNull()
+            if (cp <= 0.0) {
+                tvOut.text = "Valid Cost Price dalein."
+                return@pillBtn
+            }
+            if (spIn != null && spIn > 0.0) {
+                val profit = spIn - cp
+                val markupPct = (profit / cp) * 100.0
+                val marginPct = (profit / spIn) * 100.0
+                tvOut.text =
+                    "Cost Price : Rs. ${df.format(cp)}\n" +
+                    "Selling Price : Rs. ${df.format(spIn)}\n" +
+                    "Net Profit : Rs. ${df.format(profit)}\n" +
+                    "Markup on Cost : ${df.format(markupPct)}%\n" +
+                    "Profit Margin : ${df.format(marginPct)}%"
+            } else if (mkIn != null) {
+                val profit = cp * (mkIn / 100.0)
+                val sp = cp + profit
+                tvOut.text =
+                    "Cost Price : Rs. ${df.format(cp)}\n" +
+                    "Target Profit ($mkIn%) : + Rs. ${df.format(profit)}\n" +
+                    "RECOMMENDED RATE : Rs. ${df.format(sp)}"
+            } else {
+                tvOut.text = "Selling Price ya Profit % dono me se ek dalein."
+            }
+        }
+
+        box.addView(etCost); box.addView(etSell); box.addView(etMarkup); box.addView(btnCalc); box.addView(tvOut)
+        scroll.addView(box)
+
+        AlertDialog.Builder(context)
+            .setTitle("Profit & Margin Calculator (Offline)")
+            .setView(scroll)
+            .setPositiveButton("Close") { _, _ -> sfx.playWebZip() }
+            .show()
+    }
+
+    // -------------------------------------------------------------------------
+    // 3C. BACKUP & RESTORE ALL APP DATA (Servers + Collection History + Notes)
+    // -------------------------------------------------------------------------
+    fun showBackupRestoreDialog(context: Context, sfx: SpideySoundEngine, onRestored: () -> Unit) {
+        sfx.playSpiderSense()
+        val scroll = ScrollView(context)
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(34, 22, 34, 20)
+            setBackgroundColor(Color.parseColor("#0B1120"))
+        }
+        val tvInfo = TextView(context).apply {
+            text = "Apne Saved Servers, Collection History aur Offline Notes ka 1-tap backup copy/share karein, ya purana backup paste karke restore karein."
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 12f
+            setPadding(0, 0, 0, 12)
+        }
+        val etJson = EditText(context).apply {
+            hint = "Restore karne ke liye Backup JSON yahan paste karein..."
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#64748B"))
+            textSize = 11.5f
+            maxLines = 6
+        }
+
+        val btnExport = pillBtn(context, "Export & Share Full Backup", true, "#FFFFFF") {
+            sfx.playConnected()
+            val pSrv = context.getSharedPreferences("sj_server_store_v4", Context.MODE_PRIVATE)
+            val pCol = context.getSharedPreferences("sj_collection_v4", Context.MODE_PRIVATE)
+            val pNot = context.getSharedPreferences("sj_offline_notes", Context.MODE_PRIVATE)
+            val bkp = JSONObject()
+            bkp.put("servers_json", pSrv.getString("servers_json", "[]"))
+            bkp.put("default_server_id", pSrv.getString("default_server_id", ""))
+            bkp.put("collection_history", pCol.getString("history_json", "[]"))
+            bkp.put("notes_arr", pNot.getString("notes_arr", "[]"))
+            val text = bkp.toString()
+            etJson.setText(text)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "SJ Server v4 Backup")
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            context.startActivity(Intent.createChooser(intent, "Save / Share Backup"))
+        }
+
+        val btnRestore = pillBtn(context, "Restore From Pasted Backup", false, "#4ADE80") {
+            val raw = etJson.text.toString().trim()
+            if (raw.isEmpty()) {
+                Toast.makeText(context, "Pehle backup JSON paste karein", Toast.LENGTH_SHORT).show()
+                return@pillBtn
+            }
+            AlertDialog.Builder(context)
+                .setTitle("Confirm Restore?")
+                .setMessage("Purane servers, Collection history aur notes restore karein?")
+                .setPositiveButton("Restore") { _, _ ->
+                    try {
+                        val obj = JSONObject(raw)
+                        val pSrv = context.getSharedPreferences("sj_server_store_v4", Context.MODE_PRIVATE)
+                        val pCol = context.getSharedPreferences("sj_collection_v4", Context.MODE_PRIVATE)
+                        val pNot = context.getSharedPreferences("sj_offline_notes", Context.MODE_PRIVATE)
+                        if (obj.has("servers_json")) pSrv.edit().putString("servers_json", obj.getString("servers_json")).apply()
+                        if (obj.has("default_server_id")) pSrv.edit().putString("default_server_id", obj.getString("default_server_id")).apply()
+                        if (obj.has("collection_history")) pCol.edit().putString("history_json", obj.getString("collection_history")).apply()
+                        if (obj.has("notes_arr")) pNot.edit().putString("notes_arr", obj.getString("notes_arr")).apply()
+                        sfx.playConnected()
+                        onRestored()
+                        Toast.makeText(context, "Backup Restored Successfully!", Toast.LENGTH_LONG).show()
+                    } catch (e: Exception) {
+                        sfx.playError()
+                        Toast.makeText(context, "Invalid Backup JSON!", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+
+        box.addView(tvInfo); box.addView(btnExport); box.addView(etJson); box.addView(btnRestore)
+        scroll.addView(box)
+
+        AlertDialog.Builder(context)
+            .setTitle("Backup & Restore Data")
+            .setView(scroll)
+            .setPositiveButton("Close") { _, _ -> sfx.playWebZip() }
+            .show()
+    }
+
     // -------------------------------------------------------------------------
     // 4. OFFLINE QUICK NOTES & CHECKLIST
     // -------------------------------------------------------------------------
