@@ -24,6 +24,8 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.HttpAuthHandler
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.URLUtil
@@ -84,6 +86,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var storage: ServerStorage
     private lateinit var themeMgr: ThemeManager
     private lateinit var sfx: SpideySoundEngine
+    private lateinit var authSync: AuthSyncManager
 
     private var activeServer: ServerEntry? = null
     private var hasSuccessfullyLoadedPage = false
@@ -171,6 +174,7 @@ class MainActivity : AppCompatActivity() {
         storage = ServerStorage(this)
         themeMgr = ThemeManager(this)
         sfx = SpideySoundEngine(this)
+        authSync = AuthSyncManager(this)
 
         if (storage.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (AppConfig.BLOCK_SCREENSHOTS) {
@@ -287,7 +291,7 @@ class MainActivity : AppCompatActivity() {
 
         // Drawer Actions
         findViewById<View>(R.id.btnDrawerDiscoverAll).setOnClickListener {
-            haptic(it); drawerLayout.closeDrawers(); openPortAndWifiScanner()
+            haptic(it); drawerLayout.closeDrawers(); openNetworkProSuite()
         }
         findViewById<View>(R.id.btnDrawerRemoteLauncher).setOnClickListener {
             haptic(it); drawerLayout.closeDrawers(); openRemoteLauncher()
@@ -300,11 +304,11 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.btnToolCollection).setOnClickListener {
             haptic(it); drawerLayout.closeDrawers()
-            CollectionManager.showCollectionDialog(this, sfx)
+            openCollectionWithPerm()
         }
         findViewById<View>(R.id.btnToolAi).setOnClickListener {
             haptic(it); drawerLayout.closeDrawers()
-            openAiPaperScanner()
+            openLiveCameraAiScanner()
         }
         findViewById<View>(R.id.btnToolCalc).setOnClickListener {
             haptic(it); drawerLayout.closeDrawers()
@@ -317,6 +321,13 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnToolDownloads).setOnClickListener {
             haptic(it); drawerLayout.closeDrawers()
             OfflineTools.showOfflineDownloads(this, sfx)
+        }
+        findViewById<View>(R.id.btnDrawerAccount).setOnClickListener {
+            haptic(it); drawerLayout.closeDrawers()
+            authSync.showLoginDialog(sfx) {
+                renderDrawerServers()
+                syncAccountHeader()
+            }
         }
         findViewById<View>(R.id.btnDrawerTheme).setOnClickListener {
             haptic(it); drawerLayout.closeDrawers(); showThemeStudioDialog()
@@ -364,6 +375,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startAppWithIntro() {
+        syncAccountHeader()
+        if (authSync.isLoggedIn() && authSync.cloudSyncUrl.isNotEmpty()) {
+            authSync.pullCurrentUserDataFromCloud(silent = true) { ok, _ ->
+                if (ok) renderDrawerServers()
+            }
+        }
         activeServer = storage.getDefaultServer()
         renderDrawerServers()
         if (activeServer != null) {
@@ -379,6 +396,68 @@ class MainActivity : AppCompatActivity() {
         } else {
             spideyIntroView.visibility = View.GONE
             sfx.speakStartup(AppConfig.STARTUP_VOICE_MSG)
+        }
+    }
+
+
+    private fun syncAccountHeader() {
+        val roleLbl = if (authSync.isLoggedIn()) "${authSync.currentUser} (${authSync.currentRole})" else "Guest Mode"
+        findViewById<TextView>(R.id.drawerPoweredBy).text = "${AppConfig.POWERED_BY} • $roleLbl"
+    }
+
+    private fun openNetworkProSuite() {
+        if (!authSync.hasPermission("network")) {
+            sfx.playError()
+            Toast.makeText(this, "Admin ne Network Tools permission lock ki hai.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val host = activeServer?.let { ServerStorage.extractHost(it.url) } ?: "192.168.1.76"
+        NetworkProSuite.showNetworkProHub(
+            context = this,
+            storage = storage,
+            sfx = sfx,
+            activeHostIp = host,
+            onOpenUrl = { url ->
+                val srv = storage.getAll().firstOrNull { it.url == url }
+                    ?: storage.addOrUpdate("Portal ${ServerStorage.extractHost(url)}", url)
+                renderDrawerServers()
+                loadServer(srv, resetAutoScan = true)
+            },
+            onSaveServer = { name, url ->
+                storage.addOrUpdate(name, url)
+                renderDrawerServers()
+                authSync.pushCurrentUserDataToCloud(silent = true)
+            },
+            onScanAllPorts = { targetIp ->
+                OfflineTools.showNetworkAndPortScanner(this, storage, sfx, targetIp) { url, connectNow ->
+                    val srv = storage.getAll().firstOrNull { it.url == url }
+                        ?: storage.addOrUpdate("Server ${ServerStorage.extractPort(url, 7620)}", url)
+                    renderDrawerServers()
+                    authSync.pushCurrentUserDataToCloud(silent = true)
+                    if (connectNow) loadServer(srv, resetAutoScan = true)
+                }
+            },
+            onOpenRemoteLauncher = { openRemoteLauncher() }
+        )
+    }
+
+    private fun openLiveCameraAiScanner() {
+        if (!authSync.hasPermission("ai")) {
+            sfx.playError()
+            Toast.makeText(this, "Admin ne AI Scanner permission lock ki hai.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        startActivity(Intent(this, LiveAiScannerActivity::class.java))
+    }
+
+    private fun openCollectionWithPerm() {
+        if (!authSync.hasPermission("collection")) {
+            sfx.playError()
+            Toast.makeText(this, "Admin ne Collection permission lock ki hai.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        CollectionManager.showCollectionDialog(this, sfx) {
+            authSync.pushCurrentUserDataToCloud(silent = true)
         }
     }
 
@@ -509,6 +588,11 @@ class MainActivity : AppCompatActivity() {
         ws.builtInZoomControls = true
         ws.displayZoomControls = false
 
+        try {
+            val cm = CookieManager.getInstance()
+            cm.setAcceptCookie(true)
+            cm.setAcceptThirdPartyCookies(webView, true)
+        } catch (_: Exception) { }
         webView.addJavascriptInterface(AndroidBridge(), "SJAndroid")
 
         webView.webViewClient = object : WebViewClient() {
@@ -522,7 +606,43 @@ class MainActivity : AppCompatActivity() {
                     hasSuccessfullyLoadedPage = true
                     activeServer?.let { setTopStatus(true, it.name, it.url) }
                 }
+                try { CookieManager.getInstance().flush() } catch (_: Exception) { }
                 injectNativePdfBridge()
+            }
+
+            override fun onReceivedHttpAuthRequest(
+                view: WebView?,
+                handler: HttpAuthHandler?,
+                host: String?,
+                realm: String?
+            ) {
+                val h = host ?: "default"
+                val saved = storage.getHttpAuth(h)
+                if (saved != null) {
+                    handler?.proceed(saved.first, saved.second)
+                    return
+                }
+                val box = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(44, 24, 44, 12)
+                }
+                val etU = EditText(this@MainActivity).apply { hint = "Server Username" }
+                val etP = EditText(this@MainActivity).apply {
+                    hint = "Server Password"
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                }
+                box.addView(etU); box.addView(etP)
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Server Login ($h)")
+                    .setMessage("Ek baar login karein — ye device par hamesha save rahega:")
+                    .setView(box)
+                    .setPositiveButton("Login & Remember") { _, _ ->
+                        val u = etU.text.toString().trim()
+                        val p = etP.text.toString().trim()
+                        storage.saveHttpAuth(h, u, p)
+                        handler?.proceed(u, p)
+                    }
+                    .setNegativeButton("Cancel") { _, _ -> handler?.cancel() }
+                    .show()
             }
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
@@ -624,6 +744,18 @@ class MainActivity : AppCompatActivity() {
             (function(){
                 if (window.__sjNativeHooked) return;
                 window.__sjNativeHooked = true;
+                try {
+                    if (localStorage.getItem('sj_perm_unlocked') === '1') {
+                        sessionStorage.setItem('sj_unlocked', '1');
+                        var lo = document.getElementById('lockOverlay');
+                        if (lo && lo.style.display !== 'none') { lo.style.display = 'none'; }
+                    }
+                    setInterval(function(){
+                        if (sessionStorage.getItem('sj_unlocked') === '1') {
+                            localStorage.setItem('sj_perm_unlocked', '1');
+                        }
+                    }, 1500);
+                } catch(e) {}
                 var origClick = HTMLAnchorElement.prototype.click;
                 HTMLAnchorElement.prototype.click = function() {
                     try {
@@ -880,6 +1012,7 @@ class MainActivity : AppCompatActivity() {
                 if (url.isNotEmpty()) {
                     sfx.playConnected()
                     val saved = storage.addOrUpdate(name, url, existing?.id)
+                    authSync.pushCurrentUserDataToCloud(silent = true)
                     renderDrawerServers()
                     if (existing != null && activeServer?.id == existing.id) {
                         loadServer(saved, resetAutoScan = true)
@@ -1014,7 +1147,8 @@ class MainActivity : AppCompatActivity() {
             ).apply { topMargin = 8; bottomMargin = 8 }
             setOnClickListener { showTouchAnimStylePicker() }
         })
-        addSwitch("Startup Voice ('SJ App Powered By Juned')", sfx.startupVoiceEnabled) { sfx.startupVoiceEnabled = it }
+        addSwitch("Startup Voice ('S.J. App, Powered by Junaid')", sfx.startupVoiceEnabled) { sfx.startupVoiceEnabled = it }
+        addSwitch("Collection Result Voice (Bolkar Batayein)", sfx.collectionVoiceEnabled) { sfx.collectionVoiceEnabled = it }
         addSwitch("Keep Screen Always On", storage.keepScreenOn) {
             storage.keepScreenOn = it
             if (it) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -1068,7 +1202,7 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(box)
 
         AlertDialog.Builder(this)
-            .setTitle("SJ's Server v4 Settings")
+            .setTitle("SJ's Server v6.0 Ultimate Settings")
             .setView(scroll)
             .setPositiveButton("Save") { _, _ ->
                 etPort.text.toString().toIntOrNull()?.let { if (it in 1..65535) storage.autoScanPort = it }
@@ -1086,7 +1220,7 @@ class MainActivity : AppCompatActivity() {
         val opts = arrayOf(
             "1. Collection (Daily Sale, Jama & Cash Tally)",
             "2. Collection History (View / Edit / Delete)",
-            "3. AI Paper Math, Total & Question Solver (Camera)",
+            "3. Live Camera AI Scanner (Live Auto + On-Doc Answer)",
             "4. SJ AI Smart Chat Assistant",
             "5. AI WhatsApp Payment Reminder Writer",
             "6. AI Hindi / Marathi / English Translator",
@@ -1100,10 +1234,12 @@ class MainActivity : AppCompatActivity() {
             "14. Direct WhatsApp Chat (No Save Needed)",
             "15. Offline Quick Notes & Checklist",
             "16. Offline Saved PDFs & Downloads",
-            "17. Wi-Fi & All-Ports Scanner (1 - 65535)",
+            "17. Wi-Fi Devices & Network Pro Suite (13+ Tools)",
             "18. Remote PC Script Launcher (.bat/.ps1/.py)",
             "19. Touch Animation Styles (6 Types + ON/OFF)",
-            "20. Backup & Restore App Data (JSON)"
+            "20. Photo Paper Scanner (Gallery / Click)",
+            "21. Cloud Login / Admin Panel / Sync",
+            "22. Backup & Restore App Data (JSON)"
         )
         AlertDialog.Builder(this)
             .setTitle("SJ's Server v5.0 Ultra — 20 Pro & AI Tools")
@@ -1111,7 +1247,7 @@ class MainActivity : AppCompatActivity() {
                 when (which) {
                     0  -> CollectionManager.showCollectionDialog(this, sfx)
                     1  -> CollectionManager.showHistoryDialog(this, sfx)
-                    2  -> openAiPaperScanner()
+                    2  -> openLiveCameraAiScanner()
                     3  -> OfflineTools.showAiAssistant(this, storage, sfx)
                     4  -> ProToolsSuite.showAiMessageWriter(this, storage, sfx)
                     5  -> ProToolsSuite.showAiTranslator(this, storage, sfx)
@@ -1125,10 +1261,12 @@ class MainActivity : AppCompatActivity() {
                     13 -> ProToolsSuite.showDirectWhatsApp(this, sfx)
                     14 -> OfflineTools.showOfflineNotes(this, sfx)
                     15 -> OfflineTools.showOfflineDownloads(this, sfx)
-                    16 -> openPortAndWifiScanner()
+                    16 -> openNetworkProSuite()
                     17 -> openRemoteLauncher()
                     18 -> showTouchAnimStylePicker()
-                    19 -> OfflineTools.showBackupRestoreDialog(this, sfx) { renderDrawerServers() }
+                    19 -> openAiPaperScanner()
+                    20 -> authSync.showLoginDialog(sfx) { renderDrawerServers(); syncAccountHeader() }
+                    21 -> OfflineTools.showBackupRestoreDialog(this, sfx) { renderDrawerServers() }
                 }
             }
             .setNegativeButton("Close", null)

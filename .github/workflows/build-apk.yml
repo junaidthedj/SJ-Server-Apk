@@ -1,4 +1,4 @@
-name: Build SJ Server App Version 5 Ultra
+name: Build SJ Server App Version 6 Ultimate
 
 on:
   push:
@@ -36,10 +36,10 @@ jobs:
         run: gradle assembleRelease
 
       - name: Rename Output APK
-        run: cp app/build/outputs/apk/release/app-release.apk "SJ_Server_App_Version_5_Ultra.apk"
+        run: cp app/build/outputs/apk/release/app-release.apk "SJ_Server_App_Version_6_Ultimate.apk"
 
-      - name: Upload SJ Server App Version 5 APK
+      - name: Upload SJ Server App Version 6 APK
         uses: actions/upload-artifact@v4
         with:
-          name: SJ-Server-App-Version-5-Ultra
-          path: SJ_Server_App_Version_5_Ultra.apk
+          name: SJ-Server-App-Version-6-Ultimate
+          path: SJ_Server_App_Version_6_Ultimate.apk

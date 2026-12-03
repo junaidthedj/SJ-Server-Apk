@@ -32,7 +32,8 @@ object CollectionManager {
     fun showCollectionDialog(
         context: Context,
         sfx: SpideySoundEngine,
-        editRecordId: String? = null
+        editRecordId: String? = null,
+        onDataChanged: (() -> Unit)? = null
     ) {
         sfx.playSpiderSense()
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -43,6 +44,7 @@ object CollectionManager {
 
         var editingId: String? = editRecordId
         var headerDate = SimpleDateFormat("dd-MM-yy", Locale.US).format(Date())
+        var lastSpokenResult = "Matched" 
 
         fun loadDefaults() {
             sales.clear()
@@ -157,16 +159,19 @@ object CollectionManager {
             val diff = cTot - netCol
             when {
                 diff == 0L -> {
-                    tvResultBanner.text = "Result - Matched ✓"
+                    tvResultBanner.text = "Result - Matched ✓  (Tap to Speak)"
                     tvResultBanner.setTextColor(Color.parseColor("#4ADE80"))
+                    lastSpokenResult = "Collection matched"
                 }
                 diff < 0L -> {
-                    tvResultBanner.text = "Result - ₹ ${abs(diff)}/- Kam"
+                    tvResultBanner.text = "Result - ₹ ${abs(diff)}/- Kam  (Tap to Speak)"
                     tvResultBanner.setTextColor(Color.parseColor("#F87171"))
+                    lastSpokenResult = "${abs(diff)} rupaye kam hai"
                 }
                 else -> {
-                    tvResultBanner.text = "Result - ₹ $diff/- Badhe"
+                    tvResultBanner.text = "Result - ₹ $diff/- Badhe  (Tap to Speak)"
                     tvResultBanner.setTextColor(Color.parseColor("#38BDF8"))
+                    lastSpokenResult = "$diff rupaye jyada hai"
                 }
             }
         }
@@ -390,8 +395,16 @@ object CollectionManager {
 
         root.addView(sectionHeader("CASH IN HAND (Tap Note to Edit)", "") {})
         root.addView(cashBox)
+        tvResultBanner.setOnClickListener { sfx.speakClear(lastSpokenResult) }
         root.addView(tvCashTotal)
         root.addView(tvResultBanner)
+        root.addView(makeActionPill("🔊 Speak Result (Bolkar Batayein)", "#4ADE80", false) {
+            sfx.speakClear(lastSpokenResult)
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 10 }
+        })
 
         val row1 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -404,7 +417,9 @@ object CollectionManager {
                 .setPositiveButton("Yes, Save") { _, _ ->
                     saveRecord(prefs, editingId, headerDate, sales, deductions, cashRows)
                     sfx.playConnected()
-                    Toast.makeText(context, "Collection Saved to History!", Toast.LENGTH_SHORT).show()
+                    if (sfx.collectionVoiceEnabled) sfx.speakClear(lastSpokenResult)
+                    onDataChanged?.invoke()
+                    Toast.makeText(context, "Collection Saved & Synced!", Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton("Cancel", null)
                 .show()
@@ -579,7 +594,43 @@ object CollectionManager {
                     }
                     .show()
             }
-            .setPositiveButton("New Collection") { _, _ -> showCollectionDialog(context, sfx) }
+            .setPositiveButton("Analytics & CSV") { _, _ -> showCollectionAnalytics(context, prefs, sfx) }
+            .setNeutralButton("New Entry") { _, _ -> showCollectionDialog(context, sfx) }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+
+    private fun showCollectionAnalytics(context: Context, prefs: android.content.SharedPreferences, sfx: SpideySoundEngine) {
+        val hist = loadHistory(prefs)
+        var totalNet = 0L; var totalCash = 0L; var matchedCnt = 0
+        val csv = StringBuilder("Date,SavedAt,NetCollection,CashInHand,Result\n")
+        for (i in 0 until hist.length()) {
+            val o = hist.getJSONObject(i)
+            val nc = o.optLong("netCol"); val ct = o.optLong("cashTot"); val res = o.optString("result")
+            totalNet += nc; totalCash += ct
+            if (res.equals("Matched", true)) matchedCnt++
+            csv.append("\"${o.optString("dateOnly")}\",\"${o.optString("savedAt")}\",$nc,$ct,\"$res\"\n")
+        }
+        val avg = if (hist.length() > 0) totalNet / hist.length() else 0L
+        val msg =
+            "Total Saved Days : ${hist.length()}\n" +
+            "Matched Days : $matchedCnt / ${hist.length()}\n" +
+            "Total Net Collection : ₹ $totalNet/-\n" +
+            "Total Cash Counted : ₹ $totalCash/-\n" +
+            "Average Daily Collection : ₹ $avg/-"
+        sfx.speakClear("Total ${hist.length()} din ka average collection $avg rupaye hai")
+        AlertDialog.Builder(context)
+            .setTitle("Collection Analytics Summary")
+            .setMessage(msg)
+            .setPositiveButton("Share CSV (Excel)") { _, _ ->
+                val i = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "SJ_Collection_History.csv")
+                    putExtra(Intent.EXTRA_TEXT, csv.toString())
+                }
+                context.startActivity(Intent.createChooser(i, "Export Collection CSV"))
+            }
             .setNegativeButton("Close", null)
             .show()
     }

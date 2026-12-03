@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "SJ_Server_App_v5"
+rootProject.name = "SJ_Server_App_v6"
 include(":app")

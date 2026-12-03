@@ -398,7 +398,7 @@
                         android:paddingTop="10dp"
                         android:paddingEnd="12dp"
                         android:paddingBottom="10dp"
-                        android:text="Discover Wi-Fi Servers &amp; All Ports (1-65535)"
+                        android:text="Wi-Fi Devices &amp; Network Pro Suite (13+ Tools)"
                         android:textColor="#FFFFFF"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -528,7 +528,7 @@
                         android:paddingTop="10dp"
                         android:paddingEnd="12dp"
                         android:paddingBottom="10dp"
-                        android:text="AI Smart Assistant &amp; Bill Scanner"
+                        android:text="Live Camera AI Scanner (On-Doc Answer)"
                         android:textColor="@color/sj_accent"
                         android:textSize="12.5sp"
                         android:textStyle="bold" />
@@ -605,10 +605,28 @@
                         android:textStyle="bold" />
 
                     <TextView
-                        android:id="@+id/btnDrawerTheme"
+                        android:id="@+id/btnDrawerAccount"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_btn_outline"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="start|center_vertical"
+                        android:minHeight="42dp"
+                        android:paddingStart="14dp"
+                        android:paddingTop="10dp"
+                        android:paddingEnd="12dp"
+                        android:paddingBottom="10dp"
+                        android:text="Cloud Login / Admin Panel / Multi-Device Sync"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12.5sp" />
+
+                    <TextView
+                        android:id="@+id/btnDrawerTheme"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
                         android:background="@drawable/bg_btn_outline"
                         android:clickable="true"
                         android:focusable="true"
@@ -668,7 +686,7 @@
                 android:background="#0B1120"
                 android:gravity="center"
                 android:padding="10dp"
-                android:text="SJ's Server v4.0 Pro • Created by Junaid"
+                android:text="SJ's Server v6.0 Ultimate • Created by Junaid"
                 android:textColor="@color/sj_muted"
                 android:textSize="11sp" />
         </LinearLayout>

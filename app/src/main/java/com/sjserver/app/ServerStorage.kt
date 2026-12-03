@@ -152,6 +152,20 @@ class ServerStorage(context: Context) {
         return removed
     }
 
+
+    fun saveHttpAuth(host: String, user: String, pass: String) {
+        prefs.edit()
+            .putString("auth_u_$host", user)
+            .putString("auth_p_$host", pass)
+            .apply()
+    }
+
+    fun getHttpAuth(host: String): Pair<String, String>? {
+        val u = prefs.getString("auth_u_$host", null) ?: return null
+        val p = prefs.getString("auth_p_$host", null) ?: return null
+        return u to p
+    }
+
     companion object {
         fun normalizeUrl(raw: String): String {
             var u = raw.trim()
